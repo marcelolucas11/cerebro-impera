@@ -1392,6 +1392,8 @@ nenhuma versão nova (de pacote, ação ou imagem) é proposta antes de três di
 As versões maiores das ferramentas de desenvolvimento chegam em pull request próprio, fora do
 grupo (a primeira leva juntou TypeScript 7 e os tipos do Node 26 com correções pequenas, e o CI
 reprovou tudo junto), e os tipos do Node ficam na versão maior do Node que roda o Cérebro (22).
+As partes do CodeQL (init, analyze, upload-sarif) chegam juntas num grupo: o CodeQL exige a mesma
+versão em todos os passos, e a primeira leva veio em três pull requests, dois reprovados.
 
 O PostgreSQL das cópias nunca pode ser mais antigo que o do banco: uma cópia feita no 16.16 não
 abriu no 16.15 (um parâmetro que o 16.15 não conhece), e o teste de restauração do CI reprovou. O

@@ -28,6 +28,13 @@ updates:
       interval: weekly
     cooldown:
       default-days: 3
+    # As partes do CodeQL (init, analyze, upload-sarif) precisam estar na mesma versão em todos
+    # os passos; separadas, a análise reprova até a última chegar.
+    groups:
+      codeql:
+        patterns:
+          - github/codeql-action
+          - github/codeql-action/*
   - package-ecosystem: docker
     directories:
       - /apps/api
