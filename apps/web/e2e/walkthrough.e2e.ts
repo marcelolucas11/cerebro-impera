@@ -1873,8 +1873,12 @@ test('the calendar puts each item on its day, and becomes an agenda on a phone',
   await expect(dialog.getByLabel('Data de compra')).toHaveValue(today);
   await dialog.getByRole('button', { name: 'Fechar', exact: true }).first().click();
 
+  const thisMonth = (await owner.locator('.calendar-month').textContent()) ?? '';
   await owner.getByRole('button', { name: 'Próximo mês' }).click();
-  await expect(owner.locator('.calendar-day.is-today')).toHaveCount(0);
+  await expect(owner.locator('.calendar-month')).not.toHaveText(thisMonth);
+  // In the last days of a month, today can still show in the next month's first week, as a day
+  // outside it; it is never one of that month's own days.
+  await expect(owner.locator('.calendar-day.is-today:not(.is-outside)')).toHaveCount(0);
   await owner.getByRole('button', { name: 'Voltar para hoje' }).click();
   await expect(todayCell.getByRole('button', { name: 'Conferir perfis' })).toBeVisible();
 
