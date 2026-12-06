@@ -36,7 +36,7 @@ servidor, com conflito por campo; o push espera a decisão D51 (ver `docs/design
 | 8. Atualizador assinado                                           | pronto no código; falta a 1ª release |
 | 9. Backup e restauração                                           | pronto no código; Drive no servidor  |
 | 10. White label, assistente visual e formulários                  | pronto no código; nomes no servidor  |
-| **11. Blindagem (revisão independente)**                          | pronta no código (D72 a D77)         |
+| **11. Blindagem (revisão independente)**                          | pronta no código, menos a carga      |
 | 12. Implantação                                                   | só com autorização do mantenedor     |
 | 13. Migração de dados                                             | só com autorização do mantenedor     |
 
@@ -420,12 +420,21 @@ pnpm check
 
 ## Próximo passo exato
 
-1. **Revisão final antes da migração de dados:** uma segunda leitura independente de tudo o que a
-   Fase 11 mudou, e a primeira release de verdade (o mantenedor publica; o fluxo assina e o
-   aplicativo atualiza por ele), para provar o caminho do atualizador de ponta a ponta.
-2. Push no celular, quando o mantenedor decidir quais avisos (D51).
-3. Itens adiados que dependem da interface: passkeys e CAPTCHA.
+1. **Primeira release de verdade:** a segunda leitura independente do que a Fase 11 mudou já foi
+   feita (D83 a D87); falta o mantenedor publicar a primeira release, para provar o caminho do
+   atualizador de ponta a ponta (o fluxo assina e o aplicativo atualiza por ele).
+2. **O que o plano pede e ainda não está no código** (levantado em 05/12, comparando o plano fase
+   a fase), esperando o mantenedor dizer se começa:
+   - passkeys na entrada, como segundo fator opcional ao lado do autenticador (Fase 1);
+   - exportar itens de uma lista como ação crítica, com o código do autenticador recente e, quando
+     a instalação pedir, a aprovação de um Dono (hoje as ações críticas pedem só o código);
+   - marca d'água com nome, data e endereço nas telas de listas sensíveis e de segredos revelados
+     (no lugar de bloquear captura de tela, que o navegador não permite);
+   - teste de carga (Fase 11): os testes de ataque existem; a carga não foi medida;
+   - CAPTCHA depois de falhas seguidas na entrada (o bloqueio progressivo já existe).
+3. Push no celular, quando o mantenedor decidir quais avisos (D51).
 4. Relatório por e-mail, quando o mantenedor decidir o servidor de e-mail (D60).
+5. Regras agendadas sem item e mover de lista por regra (D57), se fizerem falta.
 
 Cada fatia, sempre nesta ordem: migração e API com testes nas duas camadas, depois a tela e o
 passo no percurso em navegador.
