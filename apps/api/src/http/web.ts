@@ -57,8 +57,7 @@ const DOCUMENT_HEADERS = {
   'cache-control': 'no-cache',
   'content-security-policy': APP_CONTENT_SECURITY_POLICY,
   'cross-origin-opener-policy': 'same-origin',
-  'permissions-policy':
-    'camera=(), geolocation=(), microphone=(), payment=(), usb=(), browsing-topics=()',
+  'permissions-policy': 'camera=(), geolocation=(), microphone=(), payment=(), usb=()',
 };
 
 /** Files under /assets/ carry a hash of their content in the name: they never change. */
