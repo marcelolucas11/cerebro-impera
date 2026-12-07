@@ -1359,17 +1359,25 @@ regra (D72).
 **Por quê.** Eram achados informativos da revisão: as duas respondiam sobre um identificador
 qualquer. Ninguém chega a um identificador sem já ter visto o item, mas o banco não depende disso.
 
-## D79 — Arquivo maior do que o antivírus aceita fica "não verificado"
+## D79 — Arquivo que o antivírus não consegue ler é bloqueado
 
-**Decisão.** O ClamAV recusa um envio maior que o limite dele (`StreamMaxLength`, bem menor que
-os 2 GB padrão dos anexos). Antes, esse arquivo ficava "em verificação" para sempre e era mandado
-de novo ao antivírus a cada hora, inteiro. Agora ele fica "não verificado pelo antivírus", como na
-instalação sem antivírus, e não volta para a fila. O envio ao antivírus também espera a rede: o
-arquivo é lido no ritmo em que o antivírus recebe, e a leitura para assim que ele responde.
+**Decisão.** Com antivírus, nenhum arquivo chega às pessoas sem uma resposta clara. O que ele não
+consegue ler é bloqueado, como um infectado, com o motivo na lista ("o antivírus não conseguiu
+ler") e um alerta para os Donos: maior do que o ClamAV aceita (`StreamMaxLength`, bem menor que os
+2 GB padrão dos anexos), compactado além dos limites dele ou protegido por senha (o compose liga
+`AlertExceedsMax` e `AlertEncrypted`, e o ClamAV responde com o nome `Heuristics.Limits.Exceeded`
+ou `Heuristics.Encrypted`). O arquivo não volta para a fila. O envio ao antivírus espera a rede: o
+arquivo é lido no ritmo em que o antivírus recebe, e a leitura para assim que ele responde. "Não
+verificado pelo antivírus" fica só para a instalação que escolheu rodar sem ele.
 
-**Rever com o mantenedor.** A alternativa é bloquear esse arquivo em vez de liberá-lo com o aviso.
-Para verificar arquivos maiores, sobe-se o limite do ClamAV (`StreamMaxLength`, `MaxFileSize`,
+**Por quê.** Liberar com um aviso o que não foi lido é o caminho de quem quer passar um arquivo
+perigoso: basta compactar com senha ou passar do limite. Antes (até 07/12), esse arquivo ficava
+"não verificado", com aviso.
+
+**Rever com o mantenedor** (decidido pela opção mais segura, a pedido de terminar tudo). Para
+aceitar arquivos maiores, sobe-se o limite do ClamAV (`StreamMaxLength`, `MaxFileSize`,
 `MaxScanSize`, com mais memória) ou baixa-se `CEREBRO_MAX_ATTACHMENT_MB` para o mesmo valor.
+Arquivos com senha legítimos (contratos, por exemplo) precisam ir sem a senha.
 
 ## D80 — A senha dos papéis do banco chega já como verificador
 

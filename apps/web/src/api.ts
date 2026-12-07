@@ -563,6 +563,8 @@ export interface Attachment {
   status: AttachmentStatus;
   /** False when the installation runs without an antivirus. */
   scanned: boolean;
+  /** Why a blocked file is blocked: something found, or the antivirus could not read it. */
+  blockedBecause: 'infected' | 'unscannable' | null;
   createdBy: string;
   createdAt: string;
   trashedAt: string | null;

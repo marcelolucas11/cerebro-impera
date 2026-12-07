@@ -62,6 +62,7 @@ export const ALERT_NAMES: Record<string, string> = {
   owner_added: 'Novo Dono',
   owner_role_changed: 'Papel de um Dono alterado',
   attachment_infected: 'Anexo bloqueado pelo antivírus',
+  attachment_unscannable: 'Anexo bloqueado: o antivírus não conseguiu ler',
   bulk_delete: 'Vários itens mandados para a lixeira de uma vez',
   trash_volume: 'Muitos itens mandados para a lixeira em pouco tempo',
 };
@@ -107,6 +108,7 @@ const ACTION_NAMES: Record<string, string> = {
   'automations.updated': 'Automação alterada',
   'automations.removed': 'Automação apagada',
   'attachment.blocked': 'Anexo bloqueado pelo antivírus',
+  'attachment.unscannable': 'Anexo bloqueado: o antivírus não conseguiu ler',
   'attachments.purged': 'Anexos removidos de vez, depois do prazo',
   'access_grants.insert': 'Acesso concedido',
   'access_grants.update': 'Acesso alterado',

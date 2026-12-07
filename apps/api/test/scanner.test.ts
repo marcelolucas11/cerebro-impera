@@ -124,7 +124,24 @@ describe('the ClamAV daemon', () => {
     expect(result).toBe('infected');
   });
 
-  it('marks a file past its limit as not checked, and stops reading it', async () => {
+  it('blocks what it could not open: past its limits inside, or protected by a password', async () => {
+    for (const name of [
+      'Heuristics.Limits.Exceeded.MaxFileSize',
+      'Heuristics.Limits.Exceeded.MaxRecursion',
+      'Heuristics.Encrypted.Zip',
+      'Heuristics.Encrypted.PDF',
+    ]) {
+      const daemon = await fakeClamd(keepGoing, `stream: ${name} FOUND`);
+      const result = await clamdScanner('127.0.0.1', daemon.port).scan(fileOf(10).chunks);
+      expect(result, name).toBe('unscannable');
+      await stop();
+    }
+    // Any other name is a finding, even one that starts the same way.
+    const daemon = await fakeClamd(keepGoing, 'stream: Heuristics.Phishing.Email FOUND');
+    expect(await clamdScanner('127.0.0.1', daemon.port).scan(fileOf(10).chunks)).toBe('infected');
+  });
+
+  it('marks a file past its limit as unreadable, and stops reading it', async () => {
     const limit = 3 * 1024 * 1024;
     const daemon = await fakeClamd((received, socket) => {
       if (received.content.length < limit) return 'continue';
@@ -133,7 +150,7 @@ describe('the ClamAV daemon', () => {
     }, null);
     const file = fileOf(64 * 1024 * 1024);
     const result = await clamdScanner('127.0.0.1', daemon.port).scan(file.chunks);
-    expect(result).toBe('not_scanned');
+    expect(result).toBe('unscannable');
     expect(file.read.bytes).toBeLessThan(64 * 1024 * 1024);
     // The file is closed, not left half read.
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -149,7 +166,7 @@ describe('the ClamAV daemon', () => {
     }, null);
     const file = fileOf(256 * 1024 * 1024);
     const result = await clamdScanner('127.0.0.1', daemon.port).scan(file.chunks);
-    expect(result).toBe('not_scanned');
+    expect(result).toBe('unscannable');
   });
 
   it('reads the file no faster than the daemon takes it', async () => {

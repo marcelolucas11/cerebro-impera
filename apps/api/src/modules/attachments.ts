@@ -23,6 +23,8 @@ export interface AttachmentView {
   status: 'uploading' | 'scanning' | 'ready' | 'blocked';
   /** False when the installation runs without an antivirus. */
   scanned: boolean;
+  /** Why a blocked file is blocked: something found, or the antivirus could not read it. */
+  blockedBecause: 'infected' | 'unscannable' | null;
   createdBy: string;
   createdAt: Date;
   trashedAt: Date | null;
@@ -51,7 +53,13 @@ const toView = (row: AttachmentRow): AttachmentView => ({
   size: Number(row.size),
   type: row.detected_type,
   status: row.status,
-  scanned: row.scan_result === 'clean' || row.scan_result === 'infected',
+  scanned: row.scan_result !== null && row.scan_result !== 'not_scanned',
+  blockedBecause:
+    row.status !== 'blocked'
+      ? null
+      : row.scan_result === 'unscannable'
+        ? 'unscannable'
+        : 'infected',
   createdBy: row.created_by,
   createdAt: row.created_at,
   trashedAt: row.deleted_at,
