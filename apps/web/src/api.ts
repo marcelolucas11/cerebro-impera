@@ -116,6 +116,8 @@ export interface Me {
   user: { id: string; name: string; email: string; role: Role };
   capabilities: string[];
   stepUp: boolean;
+  /** The address the server sees this browser coming from. */
+  address: string;
   instanceName: string;
 }
 
