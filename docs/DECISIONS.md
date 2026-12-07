@@ -1533,6 +1533,17 @@ achou como uma API tomada tiraria proveito de reescrever `secrets.json` (as migr
 põem os valores entre aspas e o verificador da senha só aceita ASCII), mas não há motivo para
 deixar a porta aberta. O CI confere que a API não escreve lá.
 
+## D88 — A entrada pergunta se outras pessoas usam o computador
+
+**Decisão.** A tela de entrada traz a pergunta "Outras pessoas usam este computador", antes de
+qualquer coisa ser aberta. Marcada, o navegador passa a não guardar nada (a mesma escolha de
+"Minha conta", D74), para quem entrar nele depois também; desmarcada, volta a guardar, cifrado. A
+escolha vale assim que a pessoa continua, mesmo que a senha esteja errada.
+
+**Por quê.** Antes, a escolha só existia dentro do aplicativo: a primeira tela aberta num
+computador compartilhado já ficava guardada até a pessoa achar a opção. Fechava o WEB2-7 da
+segunda revisão (decidido pela opção mais segura; rever com o mantenedor se a pergunta atrapalhar).
+
 ## Adiado, com motivo
 
 | Item                                                  | Situação                                                                                                     |

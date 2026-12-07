@@ -1708,9 +1708,23 @@ test('suspending her throws her out at once and keeps her out', async () => {
     problems.splice(before).filter((problem) => !/ERR_INTERNET_DISCONNECTED/.test(problem)),
   ).toEqual([]);
 
+  // Before anything is opened, the sign-in asks whether others use this computer; if so, the
+  // browser keeps nothing from then on, whoever signs in.
+  const shared = ana.getByLabel('Outras pessoas usam este computador');
+  await expect(shared).not.toBeChecked();
+  await shared.check();
+  await expect(
+    ana.getByText('Nada do que você abrir fica guardado', { exact: false }),
+  ).toBeVisible();
+  await shot(ana, 'entrar-computador-compartilhado');
   await signIn(ana, 'ana@exemplo.test', PASSWORD);
   // The answer does not even confirm that the account exists.
   await expect(ana.getByRole('alert')).toHaveText('E-mail ou senha incorretos.');
+  expect(await ana.evaluate(() => localStorage.getItem('cerebro:offline'))).toBe('off');
+  // Her phone keeps again, for what comes next.
+  await ana.evaluate(() => {
+    localStorage.removeItem('cerebro:offline');
+  });
 });
 
 test('stages come from a ready-made set, another list or a saved file, and leave as a file', async () => {
