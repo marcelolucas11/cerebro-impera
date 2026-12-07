@@ -1,5 +1,14 @@
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -8,7 +17,13 @@ import { PasswordHasher } from '../src/crypto/password.js';
 import { digest, newRecoveryCodes, newToken, safeEqual } from '../src/crypto/tokens.js';
 import { newTotpSecret, totpCodeAt, verifyTotp } from '../src/crypto/totp.js';
 import { Vault } from '../src/crypto/vault.js';
-import { initSecrets, readSecrets } from '../src/secrets.js';
+import {
+  assertOwnConfiguration,
+  initSecrets,
+  readAdminPassword,
+  readFormsSecrets,
+  readSecrets,
+} from '../src/secrets.js';
 
 const scratch = mkdtempSync(join(tmpdir(), 'cerebro-crypto-'));
 afterAll(() => {
@@ -129,19 +144,159 @@ describe('second-factor codes', () => {
 describe('instance secrets', () => {
   it('are generated on the server, readable only by its user, and never overwritten', () => {
     const dir = join(scratch, 'config');
-    expect(initSecrets(dir)).toEqual({ created: true });
+    expect(initSecrets(dir)).toEqual({ created: true, moved: [] });
     const first = readSecrets(dir);
     expect(Buffer.from(first.masterKey, 'base64')).toHaveLength(32);
-    const passwords = [first.db.adminPassword, first.db.appPassword, first.db.authPassword];
+    const admin = readAdminPassword(dir);
+    const passwords = [admin, first.db.appPassword, first.db.authPassword];
     expect(new Set(passwords).size).toBe(3);
     for (const password of passwords) expect(password.length).toBeGreaterThanOrEqual(43);
 
-    expect(statSync(join(dir, 'secrets.json')).mode & 0o777).toBe(0o600);
-    expect(statSync(join(dir, 'db-admin-password')).mode & 0o777).toBe(0o600);
-    expect(statSync(dir).mode & 0o077).toBe(0);
+    for (const file of [
+      'api/secrets.json',
+      'db/admin-password',
+      'updater/updater-key',
+      'backup/backup-password',
+      'forms/db-password',
+      'forms/form-key',
+    ]) {
+      expect(statSync(join(dir, file)).mode & 0o777, file).toBe(0o600);
+    }
+    for (const folder of ['.', 'api', 'db', 'updater', 'backup', 'forms']) {
+      expect(statSync(join(dir, folder)).mode & 0o077, folder).toBe(0);
+    }
 
-    expect(initSecrets(dir)).toEqual({ created: false });
-    expect(readFileSync(join(dir, 'secrets.json'), 'utf8')).toContain(first.masterKey);
+    expect(initSecrets(dir)).toEqual({ created: false, moved: [] });
+    expect(readFileSync(join(dir, 'api/secrets.json'), 'utf8')).toContain(first.masterKey);
+    expect(readAdminPassword(dir)).toBe(admin);
+  });
+
+  it('keep each service to its own folder: the API never holds the administrator password', () => {
+    const dir = join(scratch, 'folders');
+    initSecrets(dir);
+    const api = readFileSync(join(dir, 'api/secrets.json'), 'utf8');
+    expect(api).not.toContain(readAdminPassword(dir));
+    expect(api).not.toContain('adminPassword');
+    expect(readdirSync(join(dir, 'api'))).toEqual(['secrets.json']);
+    expect(readdirSync(join(dir, 'db'))).toEqual(['admin-password']);
+    expect(readdirSync(join(dir, 'updater'))).toEqual(['updater-key']);
+    expect(readdirSync(join(dir, 'backup'))).toEqual(['backup-password']);
+    expect(readdirSync(join(dir, 'forms')).sort()).toEqual(['db-password', 'form-key']);
+    // An API file that still carries it is refused.
+    const parsed = JSON.parse(api) as { db: Record<string, string> };
+    parsed.db.adminPassword = 'x'.repeat(43);
+    writeFileSync(join(dir, 'api/secrets.json'), JSON.stringify(parsed));
+    expect(() => readSecrets(dir)).toThrow('malformed');
+  });
+
+  it('move out of the old single folder once, keeping every value', () => {
+    const dir = join(scratch, 'old');
+    mkdirSync(dir, { mode: 0o700 });
+    const old = {
+      version: 1,
+      masterKey: Buffer.alloc(32, 7).toString('base64'),
+      db: {
+        adminPassword: 'a'.repeat(43),
+        appPassword: 'b'.repeat(43),
+        authPassword: 'c'.repeat(43),
+      },
+    };
+    writeFileSync(join(dir, 'secrets.json'), JSON.stringify(old), { mode: 0o600 });
+    writeFileSync(join(dir, 'db-admin-password'), old.db.adminPassword, { mode: 0o600 });
+    writeFileSync(join(dir, 'updater-key'), 'chave-antiga', { mode: 0o600 });
+    writeFileSync(join(dir, 'backup-password'), 'copias-antigas', { mode: 0o600 });
+    writeFileSync(join(dir, 'rclone.conf'), '[drive]', { mode: 0o600 });
+    writeFileSync(join(dir, 'setup-token'), 'token', { mode: 0o600 });
+
+    const result = initSecrets(dir);
+    expect(result.created).toBe(false);
+    expect(result.moved.sort()).toEqual(
+      [
+        'backup-password',
+        'db-admin-password',
+        'rclone.conf',
+        'secrets.json',
+        'setup-token',
+        'updater-key',
+      ].sort(),
+    );
+    expect(readSecrets(dir)).toEqual({
+      version: 2,
+      masterKey: old.masterKey,
+      db: { appPassword: old.db.appPassword, authPassword: old.db.authPassword },
+    });
+    expect(readAdminPassword(dir)).toBe(old.db.adminPassword);
+    expect(readFileSync(join(dir, 'updater/updater-key'), 'utf8')).toBe('chave-antiga');
+    expect(readFileSync(join(dir, 'backup/backup-password'), 'utf8')).toBe('copias-antigas');
+    expect(readFileSync(join(dir, 'backup/rclone.conf'), 'utf8')).toBe('[drive]');
+    expect(readFileSync(join(dir, 'setup/setup-token'), 'utf8')).toBe('token');
+    // Nothing is left at the top for a service that mounts the whole volume.
+    expect(readdirSync(dir).sort()).toEqual(['api', 'backup', 'db', 'forms', 'setup', 'updater']);
+    expect(initSecrets(dir)).toEqual({ created: false, moved: [] });
+  });
+
+  it('refuse to make a new administrator password next to existing data', () => {
+    const dir = join(scratch, 'half');
+    initSecrets(dir);
+    rmSync(join(dir, 'db/admin-password'));
+    expect(() => initSecrets(dir)).toThrow('restore the other');
+  });
+
+  it('give the forms service only its folder, and it refuses anything more', () => {
+    const dir = join(scratch, 'forms-only');
+    initSecrets(dir);
+    expect(readFormsSecrets(join(dir, 'forms')).formKey).toHaveLength(32);
+    // The whole configuration mounted where its folder should be.
+    expect(() => readFormsSecrets(dir)).toThrow();
+    writeFileSync(join(dir, 'forms/extra'), 'x');
+    expect(() => readFormsSecrets(join(dir, 'forms'))).toThrow('more than the forms secrets');
+  });
+
+  it('keep the installation token in a folder of its own, the only one the API writes', () => {
+    const dir = join(scratch, 'token-folder');
+    initSecrets(dir);
+    // Where it was before it had a folder of its own: it moves, once.
+    writeFileSync(join(dir, 'api', 'setup-token'), 'token', { mode: 0o600 });
+    expect(initSecrets(dir).moved).toEqual([join('api', 'setup-token')]);
+    expect(readFileSync(join(dir, 'setup', 'setup-token'), 'utf8')).toBe('token');
+    expect(readdirSync(join(dir, 'api'))).toEqual(['secrets.json']);
+    expect(initSecrets(dir).moved).toEqual([]);
+  });
+
+  it('keep the API from starting with more of the configuration than its own', () => {
+    const dir = join(scratch, 'api-view');
+    initSecrets(dir);
+    // The whole volume mounted, as compose files before the folders did.
+    expect(() => {
+      assertOwnConfiguration(dir);
+    }).toThrow(/more than the API's own configuration \(backup, db, forms\)/);
+    // What the API is given now: its folder and the updater's.
+    const own = join(scratch, 'api-own');
+    mkdirSync(own);
+    renameSync(join(dir, 'api'), join(own, 'api'));
+    renameSync(join(dir, 'updater'), join(own, 'updater'));
+    expect(() => {
+      assertOwnConfiguration(own);
+    }).not.toThrow();
+    // A secret left at the top, from before the folders, counts too.
+    writeFileSync(join(own, 'secrets.json'), '{}');
+    expect(() => {
+      assertOwnConfiguration(own);
+    }).toThrow('secrets.json');
+  });
+
+  it('include the updater key, made also for installations that had none, and kept', () => {
+    const dir = join(scratch, 'older');
+    initSecrets(dir);
+    const file = join(dir, 'updater/updater-key');
+    const key = readFileSync(file, 'utf8');
+    expect(Buffer.from(key, 'base64')).toHaveLength(32);
+    initSecrets(dir);
+    expect(readFileSync(file, 'utf8')).toBe(key);
+    // An installation from before the updater gets one on its next start.
+    rmSync(file);
+    expect(initSecrets(dir)).toEqual({ created: false, moved: [] });
+    expect(Buffer.from(readFileSync(file, 'utf8'), 'base64')).toHaveLength(32);
   });
 
   it('differ on every instance', () => {
@@ -151,10 +306,14 @@ describe('instance secrets', () => {
     initSecrets(b);
     expect(readSecrets(a).masterKey).not.toBe(readSecrets(b).masterKey);
     expect(readSecrets(a).db.appPassword).not.toBe(readSecrets(b).db.appPassword);
+    expect(readFileSync(join(a, 'backup/backup-password'), 'utf8')).not.toBe(
+      readFileSync(join(b, 'backup/backup-password'), 'utf8'),
+    );
   });
 
   it('are required: the server does not start with missing or damaged secrets', () => {
     expect(() => readSecrets(join(scratch, 'missing'))).toThrow();
+    expect(() => readAdminPassword(join(scratch, 'missing'))).toThrow();
   });
 });
 

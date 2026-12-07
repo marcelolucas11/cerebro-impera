@@ -22,6 +22,7 @@ import {
   setCookie,
 } from '../http/cookies.js';
 import { badRequest, conflict, forbidden, unauthorized } from '../http/errors.js';
+import { addressGroup } from '../http/proxy.js';
 import { clientIp, userAgent } from '../http/request.js';
 import {
   ACCOUNT_POLICY,
@@ -49,7 +50,7 @@ interface DeviceRow {
 // ---------------------------------------------------------------------------
 
 function ipKey(ip: string | null): string {
-  return `ip:${ip ?? 'unknown'}`;
+  return `ip:${addressGroup(ip)}`;
 }
 
 /**
@@ -59,6 +60,15 @@ function ipKey(ip: string | null): string {
  */
 function accountKey(userId: string, device: DeviceRow | undefined): string {
   return device?.status === 'approved' ? `device:${device.id}` : `account:${userId}`;
+}
+
+/**
+ * An e-mail no account has is counted as an account would be. Otherwise only real
+ * e-mails would ever lock, and a few wrong passwords would tell which ones exist. Kept
+ * as a keyed digest: the throttle table never holds the addresses people typed.
+ */
+function emailKey(deps: Deps, email: string): string {
+  return `email:${deps.vault.mac('throttle', 'email', email.trim().toLowerCase()).toString('base64url')}`;
 }
 
 async function findDevice(
@@ -90,16 +100,16 @@ async function audit(
   );
 }
 
+/** The three alerts the login service raises (the database takes no other from it). */
 async function alert(
   db: Queryable,
-  kind: string,
-  severity: 'info' | 'warning' | 'critical',
+  kind: 'login_lockout' | 'recovery_code_used' | 'device_pending',
   actor: string | null,
   metadata: Record<string, unknown>,
 ): Promise<void> {
   await run(
     db,
-    sql`SELECT app.raise_alert(${kind}, ${severity}, ${actor}, ${JSON.stringify(metadata)}::jsonb)`,
+    sql`SELECT auth.raise_login_alert(${kind}, ${actor}, ${JSON.stringify(metadata)}::jsonb)`,
   );
 }
 
@@ -113,7 +123,7 @@ async function failedAttempt(
   if (attempt.accountKey !== undefined) {
     const result = await registerFailure(db, attempt.accountKey, ACCOUNT_POLICY);
     if (result.failures === ACCOUNT_POLICY.threshold && attempt.userId !== undefined) {
-      await alert(db, 'login_lockout', 'warning', null, { user_id: attempt.userId });
+      await alert(db, 'login_lockout', null, { user_id: attempt.userId });
     }
   }
   await audit(
@@ -131,7 +141,15 @@ interface Challenge {
   userId: string;
 }
 
-async function loadChallenge(db: Queryable, request: FastifyRequest): Promise<Challenge> {
+/**
+ * The open challenge in this browser. `forEnrolment` asks for one made when an
+ * invite or reset was just used: only that one may link an authenticator.
+ */
+async function loadChallenge(
+  db: Queryable,
+  request: FastifyRequest,
+  forEnrolment = false,
+): Promise<Challenge> {
   const token = readToken(request, CHALLENGE_COOKIE);
   if (token === undefined) throw unauthorized('challenge_required');
   const row = await one<{ id: string; user_id: string }>(
@@ -140,7 +158,8 @@ async function loadChallenge(db: Queryable, request: FastifyRequest): Promise<Ch
         JOIN app.users u ON u.id = c.user_id
         WHERE c.token_hash = sha256(${digest(token)})
           AND c.consumed_at IS NULL AND c.expires_at > now()
-          AND c.attempts < ${MAX_CHALLENGE_ATTEMPTS} AND u.status = 'active'`,
+          AND c.attempts < ${MAX_CHALLENGE_ATTEMPTS} AND u.status = 'active'
+          AND (NOT ${forEnrolment}::boolean OR c.enrol)`,
   );
   if (!row) throw unauthorized('challenge_required');
   return { id: row.id, userId: row.user_id };
@@ -162,13 +181,15 @@ async function issueChallenge(
   reply: FastifyReply,
   userId: string,
   ip: string | null,
+  enrol = false,
 ): Promise<void> {
   const token = newToken();
   await run(
     db,
-    sql`INSERT INTO auth.login_challenges (token_hash, user_id, expires_at, ip)
+    sql`INSERT INTO auth.login_challenges (token_hash, user_id, expires_at, ip, enrol)
         VALUES (sha256(${digest(token)}), ${userId},
-                now() + make_interval(secs => ${CHALLENGE_TTL_SECONDS}), ${ip}::inet)`,
+                now() + make_interval(secs => ${CHALLENGE_TTL_SECONDS}), ${ip}::inet,
+                ${enrol})`,
   );
   setCookie(reply, CHALLENGE_COOKIE, token, CHALLENGE_TTL_SECONDS);
 }
@@ -211,7 +232,7 @@ async function checkSecondFactor(
   );
   if (used !== 1) return false;
   await audit(db, userId, ip, 'recovery_code.used', { type: 'user', id: userId });
-  await alert(db, 'recovery_code_used', 'warning', userId, { user_id: userId });
+  await alert(db, 'recovery_code_used', userId, { user_id: userId });
   return true;
 }
 
@@ -220,25 +241,19 @@ async function createSession(
   request: FastifyRequest,
   reply: FastifyReply,
   userId: string,
-  deviceId: string,
+  deviceToken: string,
 ): Promise<string> {
-  const settings = await one<{ session_absolute_hours: number }>(
-    tx,
-    sql`SELECT session_absolute_hours FROM app.instance_settings`,
-  );
-  const hours = settings?.session_absolute_hours ?? 12;
   const token = newToken();
   const id = randomUUID();
-  // The second factor was just confirmed, so the session starts "stepped up".
-  await run(
+  // The database opens it only on an approved device of this person, shown
+  // that device's secret; it starts "stepped up" (the second factor was just
+  // confirmed) and lasts what the installation allows.
+  const opened = await one<{ hours: number }>(
     tx,
-    sql`INSERT INTO auth.sessions (id, user_id, device_id, token_hash, expires_at, step_up_at,
-                                   ip, user_agent)
-        VALUES (${id}, ${userId}, ${deviceId}, sha256(${digest(token)}),
-                now() + make_interval(hours => ${hours}), now(), ${clientIp(request)}::inet,
-                ${userAgent(request)})`,
+    sql`SELECT auth.open_session(${id}, ${userId}, ${digest(deviceToken)}, ${digest(token)},
+                                 ${clientIp(request)}::inet, ${userAgent(request)}) AS hours`,
   );
-  setCookie(reply, SESSION_COOKIE, token, hours * 3600);
+  setCookie(reply, SESSION_COOKIE, token, (opened?.hours ?? 12) * 3600);
   return id;
 }
 
@@ -269,12 +284,10 @@ async function finishLogin(
     const device = await findDevice(tx, request, userId);
     await clearFailures(tx, accountKey(userId, device));
 
-    if (device?.status === 'approved') {
-      const sessionId = await createSession(tx, request, reply, userId, device.id);
-      const deviceToken = readToken(request, DEVICE_COOKIE);
-      if (deviceToken !== undefined) {
-        setCookie(reply, DEVICE_COOKIE, deviceToken, DEVICE_COOKIE_SECONDS); // renew
-      }
+    const deviceToken = readToken(request, DEVICE_COOKIE);
+    if (device?.status === 'approved' && deviceToken !== undefined) {
+      const sessionId = await createSession(tx, request, reply, userId, deviceToken);
+      setCookie(reply, DEVICE_COOKIE, deviceToken, DEVICE_COOKIE_SECONDS); // renew
       await audit(tx, userId, ip, 'login.succeeded', { type: 'session', id: sessionId });
       return { status: 'authenticated' };
     }
@@ -306,7 +319,7 @@ async function finishLogin(
       setCookie(reply, DEVICE_COOKIE, token, DEVICE_COOKIE_SECONDS);
     }
     await audit(tx, userId, ip, 'device.pending', { type: 'device', id: deviceId });
-    await alert(tx, 'device_pending', 'warning', userId, { device_id: deviceId, user_id: userId });
+    await alert(tx, 'device_pending', userId, { device_id: deviceId, user_id: userId });
     return { status: 'device_pending' };
   });
 }
@@ -449,7 +462,7 @@ export async function completeSetup(
       sql`UPDATE app.instance_settings
           SET instance_name = ${body.instanceName}, setup_completed_at = now()`,
     );
-    await createSession(tx, request, reply, userId, deviceId);
+    await createSession(tx, request, reply, userId, deviceToken);
     await audit(tx, userId, ip, 'instance.setup_completed', { type: 'user', id: userId });
   });
 
@@ -492,7 +505,7 @@ export async function login(
   request: FastifyRequest,
   reply: FastifyReply,
   body: { email: string; password: string },
-): Promise<{ next: 'totp' | 'enroll_totp' }> {
+): Promise<{ next: 'totp' }> {
   const db = deps.pools.auth;
   const ip = clientIp(request);
   await assertNotLocked(db, ipKey(ip));
@@ -504,8 +517,8 @@ export async function login(
         WHERE u.email = ${body.email}`,
   );
   const device = user ? await findDevice(db, request, user.id) : undefined;
-  const key = user ? accountKey(user.id, device) : undefined;
-  if (key !== undefined) await assertNotLocked(db, key);
+  const key = user ? accountKey(user.id, device) : emailKey(deps, body.email);
+  await assertNotLocked(db, key);
 
   let passwordOk = false;
   if (user && user.password_hash !== null && user.status === 'active') {
@@ -520,18 +533,21 @@ export async function login(
       ip,
       reason: 'password',
       ...(user ? { userId: user.id } : {}),
-      ...(key !== undefined ? { accountKey: key } : {}),
+      accountKey: key,
     });
     // One message for every cause, so nothing reveals which e-mails exist.
     throw unauthorized('invalid_credentials');
   }
 
-  await issueChallenge(db, reply, user.id, ip);
   const enrolled = await one<{ ok: number }>(
     db,
     sql`SELECT 1 AS ok FROM auth.totp WHERE user_id = ${user.id} AND confirmed_at IS NOT NULL`,
   );
-  return { next: enrolled ? 'totp' : 'enroll_totp' };
+  // An authenticator is linked only right after an invite or reset is used, never
+  // with the password alone: whoever stopped halfway asks for a new link.
+  if (!enrolled) throw unauthorized('authenticator_missing');
+  await issueChallenge(db, reply, user.id, ip);
+  return { next: 'totp' };
 }
 
 export async function verifySecondFactor(
@@ -570,7 +586,7 @@ export async function enrollStart(
   request: FastifyRequest,
 ): Promise<{ secret: string; otpauthUri: string }> {
   const db = deps.pools.auth;
-  const challenge = await loadChallenge(db, request);
+  const challenge = await loadChallenge(db, request, true);
   const context = await one<{ email: string; instance_name: string; enrolled: boolean }>(
     db,
     sql`SELECT u.email, i.instance_name,
@@ -601,7 +617,7 @@ export async function enrollConfirm(
   const db = deps.pools.auth;
   const ip = clientIp(request);
   await assertNotLocked(db, ipKey(ip));
-  const challenge = await loadChallenge(db, request);
+  const challenge = await loadChallenge(db, request, true);
   await spendAttempt(db, challenge);
 
   const pending = await one<{ secret_enc: Buffer }>(
@@ -706,7 +722,7 @@ export async function acceptInvite(
       sql`UPDATE auth.sessions SET revoked_at = now(), revoked_reason = 'access reset'
           WHERE user_id = ${invite.user_id} AND revoked_at IS NULL`,
     );
-    await issueChallenge(tx, reply, invite.user_id, ip);
+    await issueChallenge(tx, reply, invite.user_id, ip, true);
     await audit(
       tx,
       invite.user_id,
@@ -748,6 +764,80 @@ export async function stepUp(
   );
   await clearFailures(db, key);
   await audit(db, actor.userId, ip, 'session.step_up', { type: 'session', id: actor.sessionId });
+}
+
+/**
+ * Changes the signed-in person's own password. Takes the current password and
+ * a fresh code from the authenticator; failures count towards locking this
+ * device out. Every other session of the person ends: whoever might have had
+ * the old password is out.
+ */
+export async function changePassword(
+  deps: Deps,
+  request: FastifyRequest,
+  actor: Actor,
+  body: { currentPassword: string; newPassword: string; code: string },
+): Promise<{ endedSessions: number }> {
+  const db = deps.pools.auth;
+  const ip = clientIp(request);
+  const key = `device:${actor.deviceId}`;
+  await assertNotLocked(db, key);
+
+  const stored = await one<{ password_hash: string }>(
+    db,
+    sql`SELECT password_hash FROM auth.credentials WHERE user_id = ${actor.userId}`,
+  );
+  let passwordOk = false;
+  if (stored) {
+    passwordOk = await deps.hasher.verify(stored.password_hash, body.currentPassword);
+  } else {
+    await deps.hasher.burn(body.currentPassword);
+  }
+  // The code is only spent once the password is right, so a wrong guess costs no code.
+  if (
+    !passwordOk ||
+    !stored ||
+    !(await checkSecondFactor(deps, actor.userId, ip, { code: body.code }))
+  ) {
+    await failedAttempt(deps, {
+      ip,
+      userId: actor.userId,
+      accountKey: key,
+      reason: 'password_change',
+    });
+    throw unauthorized('invalid_credentials');
+  }
+
+  const problems = checkPassword(body.newPassword, { email: actor.email, name: actor.name });
+  if (problems.length > 0) throw badRequest('weak_password', { problems });
+  if (await deps.hasher.verify(stored.password_hash, body.newPassword)) {
+    throw badRequest('same_password');
+  }
+  const passwordHash = await deps.hasher.hash(body.newPassword);
+
+  const endedSessions = await inTransaction(db, async (tx) => {
+    await run(
+      tx,
+      sql`UPDATE auth.credentials SET password_hash = ${passwordHash}, password_changed_at = now()
+          WHERE user_id = ${actor.userId}`,
+    );
+    const ended = await run(
+      tx,
+      sql`UPDATE auth.sessions SET revoked_at = now(), revoked_reason = 'password changed'
+          WHERE user_id = ${actor.userId} AND id <> ${actor.sessionId} AND revoked_at IS NULL`,
+    );
+    await audit(
+      tx,
+      actor.userId,
+      ip,
+      'password.changed',
+      { type: 'user', id: actor.userId },
+      { endedSessions: ended },
+    );
+    return ended;
+  });
+  await clearFailures(db, key);
+  return { endedSessions };
 }
 
 /** What the "waiting for approval" screen polls. Reveals nothing but a status. */
