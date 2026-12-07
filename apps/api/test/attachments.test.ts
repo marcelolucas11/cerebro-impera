@@ -32,6 +32,7 @@ interface Attachment {
   type: string | null;
   status: string;
   scanned: boolean;
+  blockedBecause: 'infected' | 'unscannable' | null;
   trashedAt: string | null;
 }
 
@@ -214,6 +215,66 @@ describe('the antivirus', () => {
       [sent.id],
     );
     expect(alerts.rows).toEqual([{ kind: 'attachment_infected', severity: 'critical' }]);
+    expect(result.blockedBecause).toBe('infected');
+  });
+
+  it('blocks a file it could not read, says why, and tells the owners', async () => {
+    const working = env.deps.scanner;
+    // Larger than it accepts, past its limits inside an archive, or protected by a password.
+    env.deps.scanner = {
+      async scan(chunks) {
+        for await (const chunk of chunks) expect(chunk.length).toBeGreaterThan(0);
+        return 'unscannable';
+      },
+    };
+    try {
+      const sent = await upload(s.ana, s.itemAna, 'protegido.zip', randomBytes(64));
+      const result = await settled(s.ana, s.itemAna, sent.id);
+      expect(result).toMatchObject({
+        status: 'blocked',
+        scanned: true,
+        blockedBecause: 'unscannable',
+      });
+      for (const person of [s.ana, s.owner]) {
+        expect((await download(person, sent.id)).status).toBe(409);
+      }
+      const alerts = await env.admin.query<{ kind: string; severity: string }>(
+        `SELECT kind, severity FROM app.security_alerts WHERE metadata ->> 'attachment_id' = $1`,
+        [sent.id],
+      );
+      expect(alerts.rows).toEqual([{ kind: 'attachment_unscannable', severity: 'warning' }]);
+      const record = await env.admin.query<{ action: string }>(
+        `SELECT action FROM audit.log WHERE target_id = $1 AND action LIKE 'attachment.%'`,
+        [sent.id],
+      );
+      expect(record.rows.map((row) => row.action)).toContain('attachment.unscannable');
+    } finally {
+      env.deps.scanner = working;
+    }
+  });
+
+  it('accepts only the answers it knows, straight in the database', async () => {
+    const started = await start(s.ana, s.itemAna, 'direto.bin', 10);
+    await env.admin.query(
+      `UPDATE app.attachments SET status = 'scanning', finished_at = now(),
+      sha256 = sha256('x') WHERE id = $1`,
+      [started.body.id],
+    );
+    await expect(
+      env.admin.query(`SELECT app.record_scan_unguarded($1, 'maybe')`, [started.body.id]),
+    ).rejects.toThrow('unknown scan result');
+    await expect(
+      env.admin.query(
+        `UPDATE app.attachments SET status = 'ready', scan_result = 'maybe' WHERE id = $1`,
+        [started.body.id],
+      ),
+    ).rejects.toThrow('attachments_scan_result_check');
+    // Back to an upload under way, so the antivirus rounds of the next tests leave it alone.
+    await env.admin.query(
+      `UPDATE app.attachments SET status = 'uploading', finished_at = NULL, sha256 = NULL
+      WHERE id = $1`,
+      [started.body.id],
+    );
   });
 
   it('lets nothing out before it has answered', async () => {

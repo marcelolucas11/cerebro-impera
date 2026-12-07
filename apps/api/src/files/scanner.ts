@@ -6,7 +6,12 @@ import { connect, type Socket } from 'node:net';
  * docs/design/anexos.md, section 6.
  */
 
-export type ScanResult = 'clean' | 'infected' | 'not_scanned';
+/**
+ * "unscannable": the antivirus could not read the file (larger than it accepts, past its limits
+ * inside an archive, or protected by a password). It is blocked like an infected one (D79).
+ * "not_scanned" is only for an installation that runs without an antivirus.
+ */
+export type ScanResult = 'clean' | 'infected' | 'unscannable' | 'not_scanned';
 
 export interface Scanner {
   scan(chunks: AsyncIterable<Buffer>): Promise<ScanResult>;
@@ -25,8 +30,9 @@ export const noScanner: Scanner = {
 /**
  * ClamAV's daemon, over its INSTREAM command on the installation's internal
  * network. Any failure to get a clear answer is an error, never "clean". A file
- * larger than the daemon accepts (its StreamMaxLength) can never get an answer:
- * it is marked as not checked, like with no antivirus, instead of waiting forever.
+ * larger than the daemon accepts (its StreamMaxLength) can never get an answer, and
+ * the daemon names what it could not open (AlertExceedsMax, AlertEncrypted): both
+ * are "unscannable", and the file is blocked instead of waiting forever.
  */
 export function clamdScanner(host: string, port: number, timeoutMs = 120_000): Scanner {
   return {
@@ -48,7 +54,7 @@ export function clamdScanner(host: string, port: number, timeoutMs = 120_000): S
         });
         // Past its limit the daemon answers and hangs up while the file is still going.
         socket.on('error', (error: Error) => {
-          settle(tooLarge() ? 'not_scanned' : error);
+          settle(tooLarge() ? 'unscannable' : error);
         });
         socket.on('data', (data: Buffer) => {
           answer += data.toString('utf8');
@@ -56,8 +62,10 @@ export function clamdScanner(host: string, port: number, timeoutMs = 120_000): S
         socket.on('end', () => {
           const reply = answer.replace(/\0/g, '').trim();
           if (/^stream: OK$/.test(reply)) settle('clean');
-          else if (/^stream: .+ FOUND$/.test(reply)) settle('infected');
-          else if (tooLarge()) settle('not_scanned');
+          else if (/^stream: Heuristics\.(Limits\.Exceeded|Encrypted)\S* FOUND$/.test(reply)) {
+            settle('unscannable');
+          } else if (/^stream: .+ FOUND$/.test(reply)) settle('infected');
+          else if (tooLarge()) settle('unscannable');
           else settle(new Error('unexpected answer from the antivirus'));
         });
         socket.on('connect', () => {
