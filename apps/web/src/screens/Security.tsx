@@ -3,6 +3,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { api, type AuditEntry } from '../api.js';
 import { actionName, ALERT_NAMES, formatBytes, formatWhen } from '../labels.js';
 import { describeError } from '../messages.js';
+import { useGuard } from '../stepup.js';
 import { Button, Notice, useAction } from '../ui/kit.js';
 
 /** What happened, who did it, and whether the record itself is still intact. */
@@ -21,6 +22,7 @@ export function Security({
     <>
       <h1>Segurança</h1>
       {isOwner ? <Alerts nameOf={nameOf} /> : null}
+      {isOwner ? <ExportRequests /> : null}
       <Backups />
       <Trail nameOf={nameOf} />
     </>
@@ -211,6 +213,111 @@ function Backups(): ReactNode {
           </div>
         </dl>
       )}
+    </section>
+  );
+}
+
+/** Who asked to take a list out, and the owners' say on it (D90). */
+function ExportRequests(): ReactNode {
+  const queryClient = useQueryClient();
+  const guard = useGuard();
+  const requests = useQuery({
+    queryKey: ['export-requests'],
+    queryFn: api.exportRequests,
+    refetchInterval: 30_000,
+  });
+  const settings = useQuery({ queryKey: ['export-settings'], queryFn: api.exportSettings });
+  const decide = useAction(
+    useCallback(
+      async (id: string, approve: boolean) => {
+        await guard(() => api.decideExport(id, approve));
+        await queryClient.invalidateQueries({ queryKey: ['export-requests'] });
+      },
+      [guard, queryClient],
+    ),
+  );
+  const change = useAction(
+    useCallback(
+      async (needsApproval: boolean) => {
+        await guard(() => api.setExportSettings(needsApproval));
+        await queryClient.invalidateQueries({ queryKey: ['export-settings'] });
+      },
+      [guard, queryClient],
+    ),
+  );
+  const pending = (requests.data ?? []).filter((request) => request.decision === null);
+  const decided = (requests.data ?? []).filter((request) => request.decision !== null);
+  const error = decide.error ?? change.error;
+  return (
+    <section className="space" aria-label="Pedidos de exportação">
+      <h2>Pedidos de exportação</h2>
+      {settings.data !== undefined ? (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={settings.data.needsApproval}
+            disabled={change.busy}
+            onChange={(event) => {
+              change.run(event.target.checked);
+            }}
+          />
+          Exportar uma lista precisa da aprovação de um Dono (Donos exportam direto)
+        </label>
+      ) : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      {requests.isSuccess && pending.length === 0 ? (
+        <p className="field-note">Nenhum pedido esperando.</p>
+      ) : null}
+      <ul className="rows">
+        {pending.map((request) => (
+          <li key={request.id}>
+            <span>
+              {request.requesterName ?? 'Alguém'} quer exportar{' '}
+              <strong>{request.listName ?? 'uma lista'}</strong>
+              <span className="row-detail">{formatWhen(request.requestedAt)}</span>
+            </span>
+            <span className="actions">
+              <Button
+                variant="quiet"
+                busy={decide.busy}
+                onClick={() => {
+                  decide.run(request.id, true);
+                }}
+              >
+                Aprovar
+              </Button>
+              <Button
+                variant="quiet"
+                busy={decide.busy}
+                onClick={() => {
+                  decide.run(request.id, false);
+                }}
+              >
+                Recusar
+              </Button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {decided.length > 0 ? (
+        <>
+          <h3>Decididos nas últimas 24 horas</h3>
+          <ul className="rows">
+            {decided.map((request) => (
+              <li key={request.id}>
+                <span>
+                  {request.requesterName ?? 'Alguém'}, {request.listName ?? 'uma lista'}:{' '}
+                  {request.decision === 'approved'
+                    ? request.usedAt === null
+                      ? 'aprovado, ainda não baixado'
+                      : 'aprovado e baixado'
+                    : 'recusado'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
     </section>
   );
 }

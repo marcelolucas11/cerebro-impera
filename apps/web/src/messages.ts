@@ -89,6 +89,8 @@ const BY_CODE: Record<string, string> = {
   attachment_scanning:
     'O antivírus ainda está conferindo este arquivo. Tente de novo em instantes.',
   attachment_blocked: 'O antivírus bloqueou este arquivo. Ninguém pode baixá-lo.',
+  export_needs_approval:
+    'Exportar esta lista precisa da aprovação de um Dono. Peça, e baixe em até uma hora depois de aprovado.',
   not_same_file: 'Esse não é o mesmo arquivo do envio interrompido. Escolha o arquivo original.',
   view_name_taken: 'Você já tem uma visão com esse nome nesta lista.',
   too_many_views: 'Você já tem 30 visões nesta lista. Apague uma para salvar outra.',
