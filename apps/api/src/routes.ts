@@ -214,6 +214,8 @@ export function registerRoutes(app: FastifyInstance, deps: Deps): void {
         user: { id: actor.userId, name: actor.name, email: actor.email, role: actor.role },
         capabilities: actor.capabilities,
         stepUp: actor.stepUp,
+        // Shown in the watermark of sensitive screens: who, when and from where.
+        address: request.ip,
         instanceName: settings?.instance_name ?? '',
         grants: await grants.listGrants(tx, actor, actor.userId),
       };

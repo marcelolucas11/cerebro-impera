@@ -1554,6 +1554,17 @@ escolha vale assim que a pessoa continua, mesmo que a senha esteja errada.
 computador compartilhado já ficava guardada até a pessoa achar a opção. Fechava o WEB2-7 da
 segunda revisão (decidido pela opção mais segura; rever com o mantenedor se a pergunta atrapalhar).
 
+## D89 — Marca d'água nas telas sensíveis
+
+**Decisão.** Uma lista sensível e um segredo revelado aparecem com uma marca d'água por cima da
+janela inteira: o nome de quem está olhando, a data e a hora (atualizadas a cada 30 segundos) e o
+endereço de onde o servidor vê o navegador chegar. É fraca (7% de opacidade), não recebe clique,
+não é lida por leitor de tela e sai também na impressão.
+
+**Por quê.** O navegador não impede captura de tela nem um celular apontado para o monitor (ponto
+de atenção 4 do plano). A marca não impede a cópia; faz qualquer cópia dizer de quem, quando e de
+onde saiu. O registro já guarda quem abriu a lista sensível e quem revelou o segredo (D34).
+
 ## Adiado, com motivo
 
 | Item                                                  | Situação                                                                                                     |

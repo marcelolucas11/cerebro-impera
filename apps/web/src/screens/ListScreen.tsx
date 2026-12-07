@@ -22,6 +22,7 @@ import { describeError } from '../messages.js';
 import { Link, listPath, navigate, type ListView } from '../router.js';
 import { useGuard } from '../stepup.js';
 import { Button, Notice, useAction } from '../ui/kit.js';
+import { Watermark } from '../ui/Watermark.js';
 import { FIELD_COLUMNS, FieldEditor } from './FieldEditor.js';
 import { AddItem } from './AddItem.js';
 import { Board } from './Board.js';
@@ -280,6 +281,7 @@ export function ListScreen({
 
   return (
     <>
+      {list.isSensitive ? <Watermark /> : null}
       {heading}
       {list.level === 'manage' ? (
         <div className="actions">

@@ -481,6 +481,18 @@ test('a sensitive list opens only after the code, each time the confirmation is 
   await dialog.getByLabel('Código de 6 dígitos').fill(await authenticatorCode(ownerKey));
   await dialog.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(owner.getByRole('region', { name: 'Etapa A fazer' })).toBeVisible();
+  // Over a sensitive list: who is looking, when and from where, on any copy of the screen. It
+  // takes no click and is not read aloud.
+  const watermark = owner.getByTestId('watermark');
+  await expect(watermark.locator('span').first()).toHaveText(
+    /^Olívia Dona · \d{2}\/\d{2}\/\d{4}, \d{2}:\d{2} · 127\.0\.0\.1$/,
+  );
+  await expect(watermark).toHaveAttribute('aria-hidden', 'true');
+  await shot(owner, 'lista-sensivel-marca-dagua');
+  await owner.getByRole('link', { name: 'Espaços' }).click();
+  await expect(owner.getByTestId('watermark')).toHaveCount(0);
+  await owner.goBack();
+  await expect(owner.getByRole('region', { name: 'Etapa A fazer' })).toBeVisible();
 
   // The employee was never given this list: for her it does not exist.
   const listAddress = new URL(owner.url()).pathname;
@@ -631,9 +643,12 @@ test('a secret is kept sealed: filled in by who edits, revealed only by who may,
   await dialog.getByLabel('Código de 6 dígitos').fill(await authenticatorCode(ownerKey));
   await dialog.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(item.locator('.secret-field .exact')).toHaveText(PANEL_PASSWORD);
+  // While a secret is on screen, the screen carries the watermark too.
+  await expect(owner.getByTestId('watermark')).toHaveCount(1);
   await shot(owner, 'campo-secreto-revelado');
   await item.getByRole('button', { name: 'Esconder Senha do painel' }).click();
   await expect(item.getByText('Valor guardado, escondido')).toBeVisible();
+  await expect(owner.getByTestId('watermark')).toHaveCount(0);
 
   // The history says it was kept, and nothing more.
   await item.getByRole('button', { name: 'Ver o que mudou neste item' }).click();

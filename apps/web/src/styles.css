@@ -3126,3 +3126,30 @@ audio.file-preview {
   gap: 0.25rem 1.5rem;
   align-items: center;
 }
+
+/* Over sensitive screens: who, when and from where, faint, across the whole window. */
+.watermark {
+  position: fixed;
+  inset: -25vmax;
+  z-index: 50;
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  gap: 7rem 5rem;
+  align-content: center;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--texto);
+  font-size: var(--menor);
+  white-space: nowrap;
+  opacity: 0.07;
+  transform: rotate(-24deg);
+  pointer-events: none;
+  user-select: none;
+}
+
+@media print {
+  .watermark {
+    opacity: 0.18;
+    color: #000;
+  }
+}
