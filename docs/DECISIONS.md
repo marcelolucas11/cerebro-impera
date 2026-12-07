@@ -1394,6 +1394,8 @@ grupo (a primeira leva juntou TypeScript 7 e os tipos do Node 26 com correções
 reprovou tudo junto), e os tipos do Node ficam na versão maior do Node que roda o Cérebro (22).
 As partes do CodeQL (init, analyze, upload-sarif) chegam juntas num grupo: o CodeQL exige a mesma
 versão em todos os passos, e a primeira leva veio em três pull requests, dois reprovados.
+Versões maiores de imagem (Node 26, PostgreSQL 19, Docker 29) não são propostas: mudam o que
+roda no servidor e, no PostgreSQL, o formato dos dados; só hashes e versões menores chegam.
 
 O PostgreSQL das cópias nunca pode ser mais antigo que o do banco: uma cópia feita no 16.16 não
 abriu no 16.15 (um parâmetro que o 16.15 não conhece), e o teste de restauração do CI reprovou. O
