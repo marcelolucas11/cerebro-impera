@@ -205,7 +205,13 @@ export function Attachments({
 function statusTag(file: Attachment): ReactNode {
   if (file.status === 'scanning') return <span className="tag">em verificação</span>;
   if (file.status === 'blocked') {
-    return <span className="tag tag-danger">bloqueado pelo antivírus</span>;
+    return (
+      <span className="tag tag-danger">
+        {file.blockedBecause === 'unscannable'
+          ? 'bloqueado: o antivírus não conseguiu ler (grande demais ou com senha)'
+          : 'bloqueado pelo antivírus'}
+      </span>
+    );
   }
   if (!file.scanned) return <span className="tag">não verificado pelo antivírus</span>;
   return null;

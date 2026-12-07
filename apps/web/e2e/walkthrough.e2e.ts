@@ -481,6 +481,18 @@ test('a sensitive list opens only after the code, each time the confirmation is 
   await dialog.getByLabel('Código de 6 dígitos').fill(await authenticatorCode(ownerKey));
   await dialog.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(owner.getByRole('region', { name: 'Etapa A fazer' })).toBeVisible();
+  // Over a sensitive list: who is looking, when and from where, on any copy of the screen. It
+  // takes no click and is not read aloud.
+  const watermark = owner.getByTestId('watermark');
+  await expect(watermark.locator('span').first()).toHaveText(
+    /^Olívia Dona · \d{2}\/\d{2}\/\d{4}, \d{2}:\d{2} · 127\.0\.0\.1$/,
+  );
+  await expect(watermark).toHaveAttribute('aria-hidden', 'true');
+  await shot(owner, 'lista-sensivel-marca-dagua');
+  await owner.getByRole('link', { name: 'Espaços' }).click();
+  await expect(owner.getByTestId('watermark')).toHaveCount(0);
+  await owner.goBack();
+  await expect(owner.getByRole('region', { name: 'Etapa A fazer' })).toBeVisible();
 
   // The employee was never given this list: for her it does not exist.
   const listAddress = new URL(owner.url()).pathname;
@@ -631,9 +643,12 @@ test('a secret is kept sealed: filled in by who edits, revealed only by who may,
   await dialog.getByLabel('Código de 6 dígitos').fill(await authenticatorCode(ownerKey));
   await dialog.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(item.locator('.secret-field .exact')).toHaveText(PANEL_PASSWORD);
+  // While a secret is on screen, the screen carries the watermark too.
+  await expect(owner.getByTestId('watermark')).toHaveCount(1);
   await shot(owner, 'campo-secreto-revelado');
   await item.getByRole('button', { name: 'Esconder Senha do painel' }).click();
   await expect(item.getByText('Valor guardado, escondido')).toBeVisible();
+  await expect(owner.getByTestId('watermark')).toHaveCount(0);
 
   // The history says it was kept, and nothing more.
   await item.getByRole('button', { name: 'Ver o que mudou neste item' }).click();
@@ -1359,6 +1374,64 @@ test('the weekly report counts each list and each person, against the week befor
   await sql(
     "UPDATE auth.sessions SET step_up_at = step_up_at + interval '2 hours' WHERE step_up_at IS NOT NULL",
   );
+});
+
+test('a list goes out as a spreadsheet: an owner at once, an employee after an owner approves', async () => {
+  await sql('UPDATE auth.sessions SET step_up_at = now() WHERE revoked_at IS NULL');
+  // The owner lets Ana take things out, under her approval.
+  await owner.getByRole('link', { name: 'Pessoas' }).click();
+  await heading(owner, 'Pessoas');
+  await owner
+    .getByRole('row', { name: /Ana Souza/ })
+    .getByRole('button', { name: 'Gerenciar' })
+    .click();
+  await owner.getByLabel(/^Exportar dados/).check();
+  await owner.getByRole('button', { name: 'Salvar capacidades' }).click();
+  await expect(owner.getByText('Capacidades salvas.')).toBeVisible();
+
+  // An owner takes it out at once.
+  await owner.getByRole('link', { name: 'Espaços' }).click();
+  await owner.getByRole('link', { name: 'Tarefas' }).click();
+  await heading(owner, 'Tarefas');
+  const ownersExport = owner.getByRole('region', { name: 'Exportar esta lista' });
+  const [ownersSheet] = await Promise.all([
+    owner.waitForEvent('download'),
+    ownersExport.getByRole('button', { name: 'Baixar planilha' }).click(),
+  ]);
+  expect(ownersSheet.suggestedFilename()).toBe('Tarefas.csv');
+  const ownersText = await readFile(await ownersSheet.path(), 'utf8');
+  expect(ownersText.startsWith('\uFEFFTítulo,Etapa,Responsáveis')).toBe(true);
+  expect(ownersText).toContain('Subir campanha do cliente');
+
+  // Ana asks; an owner approves; she takes it out once.
+  await ana.goto('/');
+  await ana.getByRole('link', { name: 'Tarefas' }).click();
+  await heading(ana, 'Tarefas');
+  const hersExport = ana.getByRole('region', { name: 'Exportar esta lista' });
+  await expect(hersExport.getByRole('button', { name: 'Baixar planilha' })).toHaveCount(0);
+  await hersExport.getByRole('button', { name: 'Pedir para exportar' }).click();
+  await expect(hersExport).toContainText('Um Dono precisa aprovar.');
+  await shot(ana, 'exportar-pedido');
+
+  await owner.getByRole('link', { name: 'Segurança' }).click();
+  await heading(owner, 'Segurança');
+  const requests = owner.getByRole('region', { name: 'Pedidos de exportação' });
+  await expect(requests).toContainText('Ana Souza quer exportar Tarefas');
+  await shot(owner, 'exportar-aprovar');
+  await requests.getByRole('button', { name: 'Aprovar' }).click();
+  await expect(requests).toContainText('aprovado, ainda não baixado');
+
+  await ana.reload();
+  await heading(ana, 'Tarefas');
+  const [hersSheet] = await Promise.all([
+    ana.waitForEvent('download'),
+    hersExport.getByRole('button', { name: 'Baixar planilha' }).click(),
+  ]);
+  const hersText = await readFile(await hersSheet.path(), 'utf8');
+  // What she sees of the list (the API tests prove she gets nothing more).
+  expect(hersText).toContain('Conferir perfis');
+  await expect(hersExport).toContainText('Você já baixou com a última aprovação');
+  await expect(hersExport.getByRole('button', { name: 'Baixar planilha' })).toHaveCount(0);
 });
 
 test('the app can be installed, and its worker keeps the page and never anything from the API', async () => {

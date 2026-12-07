@@ -248,6 +248,15 @@ jobs:
           test "$(docker inspect --format '{{len .NetworkSettings.Networks}}' "${container}")" = "2"
           docker inspect --format '{{range $name, $net := .NetworkSettings.Networks}}{{$name}} {{end}}' "${container}" | grep --quiet "clamav-out"
           if docker inspect --format '{{range $name, $net := .NetworkSettings.Networks}}{{$name}} {{end}}' "${container}" | grep --quiet "_edge"; then exit 1; fi
+
+          echo "o que ele não consegue ler (protegido por senha) vem com nome, para ser bloqueado"
+          workdir="$(mktemp -d)"
+          echo "conteúdo qualquer" > "${workdir}/dentro.txt"
+          (cd "${workdir}" && zip --quiet --password segredo protegido.zip dentro.txt)
+          docker compose --profile antivirus cp "${workdir}/protegido.zip" clamav:/tmp/protegido.zip
+          answer="$(docker compose --profile antivirus exec -T clamav clamdscan --stream --no-summary /tmp/protegido.zip || true)"
+          echo "${answer}"
+          echo "${answer}" | grep --quiet "Heuristics.Encrypted"
       - name: Logs em caso de falha
         if: failure()
         run: docker compose --profile backup --profile antivirus logs --no-color --tail 200 || true

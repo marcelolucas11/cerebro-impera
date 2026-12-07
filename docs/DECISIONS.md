@@ -1359,17 +1359,25 @@ regra (D72).
 **Por quê.** Eram achados informativos da revisão: as duas respondiam sobre um identificador
 qualquer. Ninguém chega a um identificador sem já ter visto o item, mas o banco não depende disso.
 
-## D79 — Arquivo maior do que o antivírus aceita fica "não verificado"
+## D79 — Arquivo que o antivírus não consegue ler é bloqueado
 
-**Decisão.** O ClamAV recusa um envio maior que o limite dele (`StreamMaxLength`, bem menor que
-os 2 GB padrão dos anexos). Antes, esse arquivo ficava "em verificação" para sempre e era mandado
-de novo ao antivírus a cada hora, inteiro. Agora ele fica "não verificado pelo antivírus", como na
-instalação sem antivírus, e não volta para a fila. O envio ao antivírus também espera a rede: o
-arquivo é lido no ritmo em que o antivírus recebe, e a leitura para assim que ele responde.
+**Decisão.** Com antivírus, nenhum arquivo chega às pessoas sem uma resposta clara. O que ele não
+consegue ler é bloqueado, como um infectado, com o motivo na lista ("o antivírus não conseguiu
+ler") e um alerta para os Donos: maior do que o ClamAV aceita (`StreamMaxLength`, bem menor que os
+2 GB padrão dos anexos), compactado além dos limites dele ou protegido por senha (o compose liga
+`AlertExceedsMax` e `AlertEncrypted`, e o ClamAV responde com o nome `Heuristics.Limits.Exceeded`
+ou `Heuristics.Encrypted`). O arquivo não volta para a fila. O envio ao antivírus espera a rede: o
+arquivo é lido no ritmo em que o antivírus recebe, e a leitura para assim que ele responde. "Não
+verificado pelo antivírus" fica só para a instalação que escolheu rodar sem ele.
 
-**Rever com o mantenedor.** A alternativa é bloquear esse arquivo em vez de liberá-lo com o aviso.
-Para verificar arquivos maiores, sobe-se o limite do ClamAV (`StreamMaxLength`, `MaxFileSize`,
+**Por quê.** Liberar com um aviso o que não foi lido é o caminho de quem quer passar um arquivo
+perigoso: basta compactar com senha ou passar do limite. Antes (até 07/12), esse arquivo ficava
+"não verificado", com aviso.
+
+**Rever com o mantenedor** (decidido pela opção mais segura, a pedido de terminar tudo). Para
+aceitar arquivos maiores, sobe-se o limite do ClamAV (`StreamMaxLength`, `MaxFileSize`,
 `MaxScanSize`, com mais memória) ou baixa-se `CEREBRO_MAX_ATTACHMENT_MB` para o mesmo valor.
+Arquivos com senha legítimos (contratos, por exemplo) precisam ir sem a senha.
 
 ## D80 — A senha dos papéis do banco chega já como verificador
 
@@ -1545,6 +1553,36 @@ escolha vale assim que a pessoa continua, mesmo que a senha esteja errada.
 **Por quê.** Antes, a escolha só existia dentro do aplicativo: a primeira tela aberta num
 computador compartilhado já ficava guardada até a pessoa achar a opção. Fechava o WEB2-7 da
 segunda revisão (decidido pela opção mais segura; rever com o mantenedor se a pergunta atrapalhar).
+
+## D89 — Marca d'água nas telas sensíveis
+
+**Decisão.** Uma lista sensível e um segredo revelado aparecem com uma marca d'água por cima da
+janela inteira: o nome de quem está olhando, a data e a hora (atualizadas a cada 30 segundos) e o
+endereço de onde o servidor vê o navegador chegar. É fraca (7% de opacidade), não recebe clique,
+não é lida por leitor de tela e sai também na impressão.
+
+**Por quê.** O navegador não impede captura de tela nem um celular apontado para o monitor (ponto
+de atenção 4 do plano). A marca não impede a cópia; faz qualquer cópia dizer de quem, quando e de
+onde saiu. O registro já guarda quem abriu a lista sensível e quem revelou o segredo (D34).
+
+## D90 — Exportar uma lista: código recente e, para quem não é Dono, aprovação de um Dono
+
+**Decisão.** Uma lista sai como planilha (CSV) pela seção "Exportar" da própria lista, para quem
+tem a capacidade "Exportar dados" (Donos sempre têm), com o código do autenticador recente. Quem
+não é Dono pede; os Donos recebem um alerta e decidem em "Segurança › Pedidos de exportação". A
+aprovação vale para aquela lista, uma vez, até uma hora depois de dada; o pedido não decidido em
+24 horas caduca. Os Donos podem desligar a exigência de aprovação (com o código recente; isso
+gera um alerta). Tudo vai para o registro: pedido, aprovação, recusa e cada planilha baixada.
+
+A planilha traz o que a pessoa vê da lista (até 500 itens, como a tela), com os nomes que ela pode
+ver. Segredo nunca sai: a coluna diz só "guardado". Um valor que a planilha tomaria por fórmula
+(começa com `=`, `+`, `-`, `@`, tab ou quebra de linha) sai como texto, com um apóstrofo na frente.
+O banco confere tudo de novo (0052): ninguém escreve um pedido ou uma decisão à mão, um Dono não
+decide o próprio pedido, e cada pessoa só vê os próprios pedidos (os Donos veem todos).
+
+**Por quê.** O plano pede exportar como ação crítica, com o segundo fator de novo e aprovação de
+um Dono quando configurado. Vem ligado: é o mais seguro, e uma equipe de 3 a 20 pessoas exporta
+pouco. **Rever com o mantenedor** se a aprovação atrapalhar o dia a dia.
 
 ## Adiado, com motivo
 

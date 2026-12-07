@@ -5,6 +5,7 @@ import { api, type CustomField, type Item } from '../api.js';
 import { copySensitive } from '../clipboard.js';
 import { useGuard } from '../stepup.js';
 import { Button, Exact, Notice, useAction } from '../ui/kit.js';
+import { Watermark } from '../ui/Watermark.js';
 
 /** How long a revealed value stays on screen. */
 const SHOWN_FOR_MS = 30_000;
@@ -91,7 +92,12 @@ export function SecretField({
             <span className="visually-hidden">Valor guardado, escondido</span>
           </span>
         ) : null}
-        {isSet && shown !== null ? <Exact>{shown}</Exact> : null}
+        {isSet && shown !== null ? (
+          <>
+            <Exact>{shown}</Exact>
+            <Watermark />
+          </>
+        ) : null}
       </div>
       <div className="file-actions">
         {canReveal && isSet && shown === null ? (

@@ -7,7 +7,7 @@
 # servidor serve só para o teste de restauração, dentro do próprio contêiner, sem rede. restic e
 # rclone vêm dos pacotes assinados do Alpine. Não tem o socket do Docker.
 
-FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS build
+FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build
 ENV CI=true
 WORKDIR /repo
 RUN corepack enable
@@ -24,7 +24,7 @@ RUN pnpm --filter @cerebro/shared build \
 
 # Nunca mais antiga que a do banco (infra/compose.yaml): uma cópia feita num PostgreSQL mais novo
 # pode não abrir num mais antigo, e o teste de restauração reprova. Trocar as duas juntas.
-FROM postgres:16.16-alpine@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e AS runtime
+FROM postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d AS runtime
 RUN apk add --no-cache nodejs restic rclone \
  # O mesmo número de usuário da API: lê os segredos que ela gerou (0600), e o initdb não
  # aceita rodar como root.

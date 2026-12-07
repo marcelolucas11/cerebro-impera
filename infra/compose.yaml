@@ -62,7 +62,7 @@ services:
       - config:/opt/cerebro/config
 
   postgres:
-    image: postgres:16@sha256:dd2bf3ce2dc83a81674cf7f217fcfd8a5009a4b325dda5b843bfee82a06cff6f
+    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
     restart: unless-stopped
     environment:
       POSTGRES_DB: cerebro
@@ -189,6 +189,11 @@ services:
     image: clamav/clamav:stable@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56
     profiles: [antivirus]
     restart: unless-stopped
+    # O que ele não consegue ler (compactado além dos limites, protegido por senha) ele avisa
+    # pelo nome, e o Cérebro bloqueia o arquivo (D79).
+    environment:
+      CLAMD_CONF_AlertExceedsMax: 'yes'
+      CLAMD_CONF_AlertEncrypted: 'yes'
     volumes:
       - clamav:/var/lib/clamav
     security_opt:

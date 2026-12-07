@@ -62,7 +62,10 @@ afterAll(async () => {
 describe('changing one’s own password', () => {
   it('takes the current password and a fresh code, and ends every other session', async () => {
     const other = await secondSession(s.bruno);
-    expect((await other.get('/api/me')).status).toBe(200);
+    const me = await other.get<{ address: string }>('/api/me');
+    expect(me.status).toBe(200);
+    // The address the server sees, for the watermark of sensitive screens.
+    expect(me.body.address).toMatch(/^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/);
     const sessions = await s.bruno.browser.get<Session[]>('/api/me/sessions');
     expect(sessions.body.filter((session) => !session.current)).toHaveLength(1);
 
