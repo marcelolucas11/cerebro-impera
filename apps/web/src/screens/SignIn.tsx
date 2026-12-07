@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { api, type SignInResult } from '../api.js';
+import { keepsOffline, setKeepsOffline } from '../offline/store.js';
 import { CodeField } from '../ui/Authenticator.js';
 import { AuthLayout, SIGN_IN_GATES } from '../ui/AuthLayout.js';
 import { Button, Field, Form, Notice, useAction } from '../ui/kit.js';
@@ -15,11 +16,14 @@ export function SignIn({
 }): ReactNode {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  // Asked before anything is opened: on a shared computer, nothing is ever kept on it.
+  const [shared, setShared] = useState(() => !keepsOffline());
   const submit = useAction(
     useCallback(async () => {
+      await setKeepsOffline(!shared);
       const { next } = await api.signIn({ email, password });
       onPassword(next);
-    }, [email, password, onPassword]),
+    }, [email, password, shared, onPassword]),
   );
   return (
     <AuthLayout instanceName={instanceName} title="Entrar" gates={SIGN_IN_GATES} current={0}>
@@ -46,6 +50,21 @@ export function SignIn({
           autoComplete="current-password"
           required
         />
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={shared}
+            onChange={(event) => {
+              setShared(event.target.checked);
+            }}
+          />
+          Outras pessoas usam este computador
+        </label>
+        <p className="field-note">
+          {shared
+            ? 'Nada do que você abrir fica guardado neste navegador; sem conexão, o aplicativo não mostra nada.'
+            : 'O que você abrir fica guardado cifrado neste navegador, para ler sem conexão, e some ao sair.'}
+        </p>
         {submit.error ? <Notice tone="error">{submit.error}</Notice> : null}
         <Button type="submit" busy={submit.busy} disabled={email === '' || password === ''}>
           Continuar
