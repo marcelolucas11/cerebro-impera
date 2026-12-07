@@ -20,11 +20,11 @@
     "e2e": "pnpm -r build && pnpm --filter @cerebro/web e2e"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.0",
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.0.0",
-    "eslint": "^10.0.0",
+    "eslint": "^10.16.0",
     "prettier": "^3.0.0",
     "typescript": "~6.0.0",
-    "typescript-eslint": "^8.0.0"
+    "typescript-eslint": "^8.74.0"
   }
 }

@@ -74,7 +74,7 @@ export const brandColorSchema = z
   .string()
   .trim()
   .toLowerCase()
-  .refine((value) => brandColorProblem(value) === null, { message: 'brand_color' });
+  .refine((value) => brandColorProblem(value) === null, { error: 'brand_color' });
 
 /** A PNG the browser drew, as base64. Its bytes are checked by the API. */
 const pngSchema = z

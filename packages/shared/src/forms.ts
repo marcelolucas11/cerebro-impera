@@ -41,7 +41,7 @@ export const formSchema = z.strictObject({
     .array(z.strictObject({ id, required: z.boolean() }))
     .max(MAX_FORM_FIELDS)
     .refine((fields) => new Set(fields.map((f) => f.id)).size === fields.length, {
-      message: 'repeated_field',
+      error: 'repeated_field',
     }),
   stageId: id.nullable(),
   enabled: z.boolean(),
