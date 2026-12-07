@@ -22,6 +22,7 @@ import { describeError } from '../messages.js';
 import { Link, listPath, navigate, type ListView } from '../router.js';
 import { useGuard } from '../stepup.js';
 import { Button, Notice, useAction } from '../ui/kit.js';
+import { ExportList } from './ExportList.js';
 import { Watermark } from '../ui/Watermark.js';
 import { FIELD_COLUMNS, FieldEditor } from './FieldEditor.js';
 import { AddItem } from './AddItem.js';
@@ -497,6 +498,10 @@ export function ListScreen({
             />
           ))
         : null}
+      {myself.data !== undefined &&
+      (myself.data.user.role === 'owner' || myself.data.capabilities.includes('export')) ? (
+        <ExportList listId={listId} listName={list.name} />
+      ) : null}
       <Trash listId={listId} canEdit={canEdit} nameOf={nameOf} />
     </>
   );

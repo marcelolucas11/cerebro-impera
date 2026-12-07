@@ -1565,6 +1565,25 @@ não é lida por leitor de tela e sai também na impressão.
 de atenção 4 do plano). A marca não impede a cópia; faz qualquer cópia dizer de quem, quando e de
 onde saiu. O registro já guarda quem abriu a lista sensível e quem revelou o segredo (D34).
 
+## D90 — Exportar uma lista: código recente e, para quem não é Dono, aprovação de um Dono
+
+**Decisão.** Uma lista sai como planilha (CSV) pela seção "Exportar" da própria lista, para quem
+tem a capacidade "Exportar dados" (Donos sempre têm), com o código do autenticador recente. Quem
+não é Dono pede; os Donos recebem um alerta e decidem em "Segurança › Pedidos de exportação". A
+aprovação vale para aquela lista, uma vez, até uma hora depois de dada; o pedido não decidido em
+24 horas caduca. Os Donos podem desligar a exigência de aprovação (com o código recente; isso
+gera um alerta). Tudo vai para o registro: pedido, aprovação, recusa e cada planilha baixada.
+
+A planilha traz o que a pessoa vê da lista (até 500 itens, como a tela), com os nomes que ela pode
+ver. Segredo nunca sai: a coluna diz só "guardado". Um valor que a planilha tomaria por fórmula
+(começa com `=`, `+`, `-`, `@`, tab ou quebra de linha) sai como texto, com um apóstrofo na frente.
+O banco confere tudo de novo (0052): ninguém escreve um pedido ou uma decisão à mão, um Dono não
+decide o próprio pedido, e cada pessoa só vê os próprios pedidos (os Donos veem todos).
+
+**Por quê.** O plano pede exportar como ação crítica, com o segundo fator de novo e aprovação de
+um Dono quando configurado. Vem ligado: é o mais seguro, e uma equipe de 3 a 20 pessoas exporta
+pouco. **Rever com o mantenedor** se a aprovação atrapalhar o dia a dia.
+
 ## Adiado, com motivo
 
 | Item                                                  | Situação                                                                                                     |
