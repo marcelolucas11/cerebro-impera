@@ -21,7 +21,7 @@ RUN pnpm --filter @cerebro/shared build \
  && pnpm --filter @cerebro/updater build \
  && pnpm --filter @cerebro/updater deploy --prod --legacy /out
 
-FROM docker:28-cli@sha256:625d9431a9f54c5a2bc90f24f0e1c3d55b1349fd857dd85035f98c2c9acbdd4d AS runtime
+FROM docker:29-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25 AS runtime
 ARG TARGETARCH
 # cosign em versão fixa, com o resumo conferido antes de entrar na imagem.
 ARG COSIGN_VERSION=3.1.4
