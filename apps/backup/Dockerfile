@@ -7,7 +7,7 @@
 # servidor serve só para o teste de restauração, dentro do próprio contêiner, sem rede. restic e
 # rclone vêm dos pacotes assinados do Alpine. Não tem o socket do Docker.
 
-FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS build
+FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS build
 ENV CI=true
 WORKDIR /repo
 RUN corepack enable
