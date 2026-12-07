@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { mkdir, open, readFile, rename, rm, statfs } from 'node:fs/promises';
-import { join } from 'node:path';
+import { resolve, sep } from 'node:path';
 
 /*
  * Attachment content on disk: one folder per attachment, one file per part,
@@ -55,16 +55,28 @@ export class FileStore {
   }
 
   #folder(attachmentId: string): string {
-    // Ids come from the database, but a path is only ever built from a well-formed one.
+    // Ids come from the database, but a path is only ever built from a well-formed one, and
+    // only ever lands directly inside the root.
     if (!ID_PATTERN.test(attachmentId)) throw new Error('invalid attachment id');
-    return join(this.#root, attachmentId);
+    const root = resolve(this.#root);
+    const folder = resolve(root, attachmentId);
+    if (!folder.startsWith(root + sep)) throw new Error('invalid attachment id');
+    return folder;
+  }
+
+  /** The file of one part (or a temporary name beside it), always inside the attachment's folder. */
+  #file(folder: string, name: string): string {
+    if (!/^[0-9]+(\.[0-9a-f]{12}\.tmp)?$/.test(name)) throw new Error('invalid part');
+    const file = resolve(folder, name);
+    if (!file.startsWith(folder + sep)) throw new Error('invalid part');
+    return file;
   }
 
   async writePart(attachmentId: string, n: number, sealed: Buffer): Promise<void> {
     const folder = this.#folder(attachmentId);
     await mkdir(folder, { recursive: true, mode: 0o700 });
-    const final = join(folder, String(n));
-    const temporary = join(folder, `${n}.${randomBytes(6).toString('hex')}.tmp`);
+    const final = this.#file(folder, String(n));
+    const temporary = this.#file(folder, `${n}.${randomBytes(6).toString('hex')}.tmp`);
     const handle = await open(temporary, 'wx', 0o600);
     try {
       await handle.writeFile(sealed);
@@ -76,8 +88,8 @@ export class FileStore {
     await rename(temporary, final);
   }
 
-  readPart(attachmentId: string, n: number): Promise<Buffer> {
-    return readFile(join(this.#folder(attachmentId), String(n)));
+  async readPart(attachmentId: string, n: number): Promise<Buffer> {
+    return readFile(this.#file(this.#folder(attachmentId), String(n)));
   }
 
   async remove(attachmentId: string): Promise<void> {
