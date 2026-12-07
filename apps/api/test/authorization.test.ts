@@ -393,6 +393,24 @@ describe('grants', () => {
     expect((await treeOf(s.nuno)).lists).toEqual([]);
   });
 
+  it('can be confirmed right after the session sat idle for a while', async () => {
+    // The usual moment to be asked for the code: coming back after a pause.
+    await env.admin.query(
+      `UPDATE auth.sessions SET last_seen_at = now() - interval '5 minutes', step_up_at = NULL
+       WHERE user_id = $1`,
+      [s.owner.id],
+    );
+    const started = Date.now();
+    const confirmed = await s.owner.browser.post('/api/auth/step-up', {
+      code: codeFor(env, s.owner),
+    });
+    env.clock.advance();
+    expect(confirmed.status).toBe(200);
+    expect(Date.now() - started).toBeLessThan(5_000);
+    const me = await s.owner.browser.get<{ stepUp: boolean }>('/api/me');
+    expect(me.body.stepUp).toBe(true);
+  });
+
   it('let the most specific rule win: "none" on a list hides it inside a granted space', async () => {
     const hidden = await s.owner.browser.put<Grant>('/api/grants', {
       userId: s.marta.id,
@@ -414,6 +432,116 @@ describe('grants', () => {
 
     expect((await s.owner.browser.delete(`/api/grants/${hidden.body.id}`)).status).toBe(200);
     expect(ids((await treeOf(s.marta)).lists)).toEqual([s.tarefas, s.perfis].sort());
+  });
+
+  it('cannot open, by granting a whole space or folder, a list the grantor is kept out of', async () => {
+    // Marta manages the space, but the owner keeps her out of one of its lists.
+    await confirmSecondFactor(s.owner);
+    const rule = (level: string, itemScope?: string) =>
+      s.owner.browser.put<Grant>('/api/grants', {
+        userId: s.marta.id,
+        scopeType: 'list',
+        scopeId: s.perfis,
+        level,
+        ...(itemScope === undefined ? {} : { itemScope }),
+      });
+    const kept = await rule('none');
+    expect(kept.status).toBe(200);
+
+    await confirmSecondFactor(s.marta);
+    const wide = (scopeType: string, scopeId: string, level: string, itemScope: string) =>
+      s.marta.browser.put<Grant>('/api/grants', {
+        userId: s.ana.id,
+        scopeType,
+        scopeId,
+        level,
+        itemScope,
+      });
+    expect((await wide('space', s.operacao, 'view', 'assigned')).status).toBe(403);
+    expect((await wide('folder', s.equipe, 'view', 'assigned')).status).toBe(403);
+    expect(ids((await treeOf(s.ana)).lists)).toEqual([s.tarefas]);
+
+    // Limited to editing her own items there: she hands out as much, and no more.
+    await confirmSecondFactor(s.owner);
+    expect((await rule('edit', 'assigned')).status).toBe(200);
+    await confirmSecondFactor(s.marta);
+    expect((await wide('space', s.operacao, 'manage', 'all')).status).toBe(403);
+    expect((await wide('space', s.operacao, 'edit', 'all')).status).toBe(403);
+    const fits = await wide('space', s.operacao, 'edit', 'assigned');
+    expect(fits.status).toBe(200);
+    expect(ids((await treeOf(s.ana)).lists)).toEqual([s.tarefas, s.perfis].sort());
+
+    // Taking a rule away only narrows access, so it stays possible.
+    expect((await s.marta.browser.delete(`/api/grants/${fits.body.id}`)).status).toBe(200);
+    await confirmSecondFactor(s.owner);
+    expect((await s.owner.browser.delete(`/api/grants/${kept.body.id}`)).status).toBe(200);
+    expect(ids((await treeOf(s.ana)).lists)).toEqual([s.tarefas]);
+
+    // A rule on a folder below counts the same.
+    const folder = await s.owner.browser.put<Grant>('/api/grants', {
+      userId: s.marta.id,
+      scopeType: 'folder',
+      scopeId: s.equipe,
+      level: 'view',
+    });
+    expect(folder.status).toBe(200);
+    await confirmSecondFactor(s.marta);
+    expect((await wide('space', s.operacao, 'edit', 'assigned')).status).toBe(403);
+    await confirmSecondFactor(s.owner);
+    expect((await s.owner.browser.delete(`/api/grants/${folder.body.id}`)).status).toBe(200);
+  });
+
+  it('cannot open, by taking a narrower rule away, what the person falls back on', async () => {
+    // Marta manages the space but is kept out of Perfis. Ana has the whole space,
+    // and none of the folder, both from the owner.
+    await confirmSecondFactor(s.owner);
+    const byOwner = (
+      userId: string,
+      scopeType: string,
+      scopeId: string,
+      level: string,
+      itemScope = 'all',
+    ) =>
+      s.owner.browser.put<Grant>('/api/grants', { userId, scopeType, scopeId, level, itemScope });
+    const kept = await byOwner(s.marta.id, 'list', s.perfis, 'none');
+    const space = await byOwner(s.ana.id, 'space', s.operacao, 'edit');
+    const folder = await byOwner(s.ana.id, 'folder', s.equipe, 'none');
+    expect([kept.status, space.status, folder.status]).toEqual([200, 200, 200]);
+    expect(ids((await treeOf(s.ana)).lists)).toEqual([s.tarefas]);
+
+    // Taking the folder rule away would hand her the space's "edit" on Perfis: for
+    // Marta, that rule is not there to take.
+    await confirmSecondFactor(s.marta);
+    expect((await s.marta.browser.delete(`/api/grants/${folder.body.id}`)).status).toBe(404);
+    expect(ids((await treeOf(s.ana)).lists)).toEqual([s.tarefas]);
+
+    // Once Marta herself sees Perfis, she may.
+    await confirmSecondFactor(s.owner);
+    expect((await s.owner.browser.delete(`/api/grants/${kept.body.id}`)).status).toBe(200);
+    await confirmSecondFactor(s.marta);
+    expect((await s.marta.browser.delete(`/api/grants/${folder.body.id}`)).status).toBe(200);
+    expect(ids((await treeOf(s.ana)).lists)).toEqual([s.tarefas, s.perfis].sort());
+
+    // The same for how much of a list she sees: Marta sees only what is given to her in
+    // Tarefas, so she cannot take away the rule that keeps Ana to her own items there.
+    await confirmSecondFactor(s.owner);
+    const narrow = await byOwner(s.marta.id, 'list', s.tarefas, 'manage', 'assigned');
+    expect(narrow.status).toBe(200);
+    const anaList = (
+      await env.admin.query<{ id: string; item_scope: string }>(
+        'SELECT id, item_scope FROM app.access_grants WHERE user_id = $1 AND list_id = $2',
+        [s.ana.id, s.tarefas],
+      )
+    ).rows[0];
+    expect(anaList?.item_scope).toBe('assigned');
+    await confirmSecondFactor(s.marta);
+    expect((await s.marta.browser.delete(`/api/grants/${anaList?.id ?? ''}`)).status).toBe(404);
+
+    // Back as it was.
+    await confirmSecondFactor(s.owner);
+    expect((await s.owner.browser.delete(`/api/grants/${narrow.body.id}`)).status).toBe(200);
+    expect((await s.owner.browser.delete(`/api/grants/${space.body.id}`)).status).toBe(200);
+    expect(ids((await treeOf(s.ana)).lists)).toEqual([s.tarefas]);
   });
 
   it('open a whole list to an employee only when someone with authority says so', async () => {
