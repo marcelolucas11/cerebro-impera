@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react';
-import { api, type SignInResult } from '../api.js';
+import { api, ApiError, type SignInResult } from '../api.js';
+import { solve } from '../proof.js';
 import { keepsOffline, setKeepsOffline } from '../offline/store.js';
 import { CodeField } from '../ui/Authenticator.js';
 import { AuthLayout, SIGN_IN_GATES } from '../ui/AuthLayout.js';
@@ -18,11 +19,25 @@ export function SignIn({
   const [password, setPassword] = useState('');
   // Asked before anything is opened: on a shared computer, nothing is ever kept on it.
   const [shared, setShared] = useState(() => !keepsOffline());
+  // After a few wrong passwords the server asks for a small proof of work first (D91).
+  const [proving, setProving] = useState(false);
   const submit = useAction(
     useCallback(async () => {
       await setKeepsOffline(!shared);
-      const { next } = await api.signIn({ email, password });
-      onPassword(next);
+      try {
+        const { next } = await api.signIn({ email, password });
+        onPassword(next);
+      } catch (failure) {
+        if (!(failure instanceof ApiError && failure.code === 'proof_required')) throw failure;
+        setProving(true);
+        try {
+          const proof = await solve(await api.signInPuzzle());
+          const { next } = await api.signIn({ email, password, proof });
+          onPassword(next);
+        } finally {
+          setProving(false);
+        }
+      }
     }, [email, password, shared, onPassword]),
   );
   return (
@@ -65,6 +80,11 @@ export function SignIn({
             ? 'Nada do que você abrir fica guardado neste navegador; sem conexão, o aplicativo não mostra nada.'
             : 'O que você abrir fica guardado cifrado neste navegador, para ler sem conexão, e some ao sair.'}
         </p>
+        {proving ? (
+          <p className="field-note" role="status">
+            Houve senhas erradas há pouco: confirmando que é uma pessoa, um instante…
+          </p>
+        ) : null}
         {submit.error ? <Notice tone="error">{submit.error}</Notice> : null}
         <Button type="submit" busy={submit.busy} disabled={email === '' || password === ''}>
           Continuar

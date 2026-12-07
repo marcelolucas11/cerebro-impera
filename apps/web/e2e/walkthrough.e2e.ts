@@ -2288,6 +2288,23 @@ test('signing out takes everything the device kept, the key included', async () 
   expect(await kept()).toBe(false);
 });
 
+test('after a few wrong passwords, the sign-in asks the browser for a small proof of work', async () => {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await signIn(owner, 'olivia@exemplo.test', `senha-errada-${String(attempt)}-xyz`);
+    await expect(owner.getByRole('alert')).toHaveText('E-mail ou senha incorretos.');
+  }
+  const asked = owner.waitForResponse(
+    (response) => response.url().endsWith('/api/auth/login') && response.status() === 428,
+  );
+  const solved = owner.waitForResponse((response) => response.url().endsWith('/api/auth/proof'));
+  // Her password since she changed it.
+  await signIn(owner, 'olivia@exemplo.test', `${PASSWORD}-nova`);
+  await asked;
+  await solved;
+  // The page solved it on its own and went on to the second factor.
+  await expect(owner.getByLabel('Código de 6 dígitos')).toBeVisible();
+});
+
 test('the page never broke its own security policy along the way', () => {
   expect(problems).toEqual([]);
 });

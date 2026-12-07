@@ -32,6 +32,7 @@ function wait(seconds: number): string {
 const BY_CODE: Record<string, string> = {
   network: 'Não foi possível falar com o servidor. Confira sua conexão e tente de novo.',
   invalid_credentials: 'E-mail ou senha incorretos.',
+  proof_required: 'Não deu para confirmar que é uma pessoa. Tente entrar de novo.',
   authenticator_missing:
     'Este acesso ainda não tem um aplicativo autenticador ligado. Peça a um Dono ou ADM um novo link de acesso: o autenticador é ligado logo depois de usá-lo.',
   invalid_code:

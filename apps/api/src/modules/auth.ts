@@ -21,9 +21,10 @@ import {
   SESSION_COOKIE,
   setCookie,
 } from '../http/cookies.js';
-import { badRequest, conflict, forbidden, unauthorized } from '../http/errors.js';
+import { badRequest, conflict, forbidden, HttpError, unauthorized } from '../http/errors.js';
 import { addressGroup } from '../http/proxy.js';
 import { clientIp, userAgent } from '../http/request.js';
+import { acceptProof, proofNeeded, type Proof } from './proof.js';
 import {
   ACCOUNT_POLICY,
   assertNotLocked,
@@ -504,7 +505,7 @@ export async function login(
   deps: Deps,
   request: FastifyRequest,
   reply: FastifyReply,
-  body: { email: string; password: string },
+  body: { email: string; password: string; proof?: Proof | undefined },
 ): Promise<{ next: 'totp' }> {
   const db = deps.pools.auth;
   const ip = clientIp(request);
@@ -519,6 +520,14 @@ export async function login(
   const device = user ? await findDevice(db, request, user.id) : undefined;
   const key = user ? accountKey(user.id, device) : emailKey(deps, body.email);
   await assertNotLocked(db, key);
+  // After a few wrong passwords, the next try costs some work first (D91). The password is
+  // not even looked at without it, so nothing is learned and no failure is counted.
+  if (await proofNeeded(db, [ipKey(ip), key])) {
+    const solved =
+      body.proof !== undefined &&
+      (await acceptProof(db, deps.vault, ip ?? '', body.proof, deps.now()));
+    if (!solved) throw new HttpError(428, 'proof_required');
+  }
 
   let passwordOk = false;
   if (user && user.password_hash !== null && user.status === 'active') {

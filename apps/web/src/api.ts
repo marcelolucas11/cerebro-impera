@@ -7,6 +7,7 @@ import type {
   FormView,
   SaveBrand,
 } from '@cerebro/shared';
+import type { Proof, Puzzle } from './proof.js';
 import { currentEra, dropKept, forget, recall, remember } from './offline/store.js';
 import type { ListView } from './router.js';
 
@@ -603,8 +604,9 @@ export const api = {
   completeSetup: (input: SetupInput) =>
     request<{ recoveryCodes: string[] }>('POST', '/api/setup', input),
 
-  signIn: (input: { email: string; password: string }) =>
+  signIn: (input: { email: string; password: string; proof?: Proof }) =>
     request<{ next: 'totp' | 'enroll_totp' }>('POST', '/api/auth/login', input),
+  signInPuzzle: () => request<Puzzle>('GET', '/api/auth/proof'),
   verify: (input: { code: string } | { recoveryCode: string }) =>
     request<SignInResult>('POST', '/api/auth/login/verify', input),
   enrollStart: () => request<Enrollment>('POST', '/api/auth/totp/enroll'),

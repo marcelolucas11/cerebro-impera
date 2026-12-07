@@ -13,6 +13,7 @@ import { Vault } from '../../src/crypto/vault.js';
 import { closePools, createPools } from '../../src/db.js';
 import type { Deps } from '../../src/deps.js';
 import { ensureSetupToken } from '../../src/modules/auth.js';
+import { work, zeroBits, type Puzzle } from '../../src/modules/proof.js';
 import type { Scanner } from '../../src/files/scanner.js';
 import type { Updater } from '../../src/updates/client.js';
 import { FileStore } from '../../src/files/store.js';
@@ -148,11 +149,22 @@ export interface ApiResponse<T = unknown> {
   headers: Record<string, string | string[] | number | undefined>;
 }
 
+/** Finds the number that makes the puzzle's hash start with enough zero bits. */
+export function solvePuzzle(puzzle: Puzzle): Puzzle & { nonce: string } {
+  for (let n = 0; ; n += 1) {
+    if (zeroBits(work(puzzle.salt, String(n))) >= puzzle.bits) {
+      return { ...puzzle, nonce: String(n) };
+    }
+  }
+}
+
 /** A browser stand-in: keeps cookies between requests and sends the right Origin. */
 export class Browser {
   readonly cookies = new Map<string, string>();
   readonly #app: FastifyInstance;
   userAgent = 'vitest-browser';
+  /** The address the server sees this browser coming from. */
+  remoteAddress = '127.0.0.1';
 
   constructor(app: FastifyInstance) {
     this.#app = app;
@@ -176,6 +188,7 @@ export class Browser {
       method,
       url,
       headers,
+      remoteAddress: this.remoteAddress,
       ...(body === undefined ? {} : { payload: body as object }),
     });
     for (const cookie of response.cookies) {
@@ -209,6 +222,7 @@ export class Browser {
       method,
       url,
       headers,
+      remoteAddress: this.remoteAddress,
       ...(payload === undefined ? {} : { payload }),
     });
     return { status: response.statusCode, body: response.rawPayload, headers: response.headers };
@@ -217,8 +231,24 @@ export class Browser {
   get<T = unknown>(url: string): Promise<ApiResponse<T>> {
     return this.request<T>('GET', url);
   }
-  post<T = unknown>(url: string, body: unknown = {}): Promise<ApiResponse<T>> {
-    return this.request<T>('POST', url, body);
+  /**
+   * Solves the sign-in's proof of work when the server asks for one, as the page does (D91).
+   * Off for the tests of the proof itself.
+   */
+  solvesProofs = true;
+  async post<T = unknown>(url: string, body: unknown = {}): Promise<ApiResponse<T>> {
+    const response = await this.request<T>('POST', url, body);
+    if (
+      !this.solvesProofs ||
+      url !== '/api/auth/login' ||
+      response.status !== 428 ||
+      typeof body !== 'object' ||
+      body === null
+    ) {
+      return response;
+    }
+    const puzzle = await this.get<Puzzle>('/api/auth/proof');
+    return this.request<T>('POST', url, { ...body, proof: solvePuzzle(puzzle.body) });
   }
   put<T = unknown>(url: string, body: unknown = {}): Promise<ApiResponse<T>> {
     return this.request<T>('PUT', url, body);

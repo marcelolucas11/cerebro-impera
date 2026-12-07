@@ -1565,12 +1565,26 @@ não é lida por leitor de tela e sai também na impressão.
 de atenção 4 do plano). A marca não impede a cópia; faz qualquer cópia dizer de quem, quando e de
 onde saiu. O registro já guarda quem abriu a lista sensível e quem revelou o segredo (D34).
 
+## D91 — Prova de trabalho na entrada depois de senhas erradas
+
+**Decisão.** Depois de 3 senhas erradas na última hora, vindas do mesmo endereço ou para a mesma
+conta (ou e-mail que não existe), a próxima tentativa precisa trazer uma pequena prova de
+trabalho: o servidor entrega um enigma assinado, ligado ao endereço e válido por 5 minutos, e o
+navegador procura um número que, junto do sal, dá um SHA-256 começando com 17 bits zero (cerca de
+130 mil tentativas, perto de um segundo). Sem a prova, o servidor nem olha a senha e não conta a
+tentativa; cada prova vale uma vez. O bloqueio progressivo continua igual por cima disso.
+
+**Por quê.** É o CAPTCHA que o plano pedia, sem serviço de fora (nenhum dado sai da instalação),
+sem imagem para decifrar e sem nada a fazer para a pessoa: a página resolve sozinha, com um aviso
+de "um instante". Para quem tenta senhas aos milhares, cada tentativa passa a custar um segundo de
+processamento. Os formulários públicos continuam com o carimbo de tempo e o limite por endereço
+(D71): a página deles não roda script.
+
 ## Adiado, com motivo
 
 | Item                                                  | Situação                                                                                                     |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Passkeys / WebAuthn                                   | Opcional no plano; entra junto com a interface (precisa do navegador).                                       |
-| CAPTCHA após falhas                                   | O bloqueio progressivo por conta e por endereço já existe; o CAPTCHA entra com a interface.                  |
 | Restrição de login por país                           | Opcional; depende de base de geolocalização, a decidir na fase de implantação.                               |
 | Alertas por e-mail e push                             | Os alertas já existem e são listados para os Donos; o push entra com o PWA (Fase 7, D51).                    |
 | Checagem de senha vazada                              | Opcional; a política atual recusa senhas curtas, comuns ou com dados da pessoa.                              |
