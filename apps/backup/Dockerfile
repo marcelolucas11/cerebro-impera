@@ -24,7 +24,7 @@ RUN pnpm --filter @cerebro/shared build \
 
 # Nunca mais antiga que a do banco (infra/compose.yaml): uma cópia feita num PostgreSQL mais novo
 # pode não abrir num mais antigo, e o teste de restauração reprova. Trocar as duas juntas.
-FROM postgres:16.16-alpine@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e AS runtime
+FROM postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f AS runtime
 RUN apk add --no-cache nodejs restic rclone \
  # O mesmo número de usuário da API: lê os segredos que ela gerou (0600), e o initdb não
  # aceita rodar como root.
