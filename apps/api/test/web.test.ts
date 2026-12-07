@@ -79,6 +79,8 @@ describe('the page', () => {
     expect(response.headers['strict-transport-security']).toBe('max-age=31536000');
     expect(response.headers['cross-origin-opener-policy']).toBe('same-origin');
     expect(String(response.headers['permissions-policy'])).toContain('camera=()');
+    // Only features the browsers still know: an unknown one is a warning on every page.
+    expect(String(response.headers['permissions-policy'])).not.toContain('browsing-topics');
   });
 
   it('is the answer for every screen address', async () => {
