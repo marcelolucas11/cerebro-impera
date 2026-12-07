@@ -22,9 +22,15 @@ export const stepUpRequired = (): HttpError => new HttpError(403, 'step_up_requi
  * see, so that responses never confirm whether a hidden record exists.
  */
 export const notFound = (): HttpError => new HttpError(404, 'not_found');
-export const conflict = (code = 'conflict'): HttpError => new HttpError(409, code);
+export const conflict = (code = 'conflict', details?: Record<string, unknown>): HttpError =>
+  new HttpError(409, code, details);
+/** Something the API depends on is out of reach for now. */
+export const serviceUnavailable = (code: string): HttpError => new HttpError(503, code);
 export const tooManyAttempts = (retryAfterSeconds: number): HttpError =>
   new HttpError(429, 'too_many_attempts', { retryAfterSeconds });
+/** Too many requests of any kind in a short time, from one session or address. */
+export const tooManyRequests = (retryAfterSeconds: number): HttpError =>
+  new HttpError(429, 'too_many_requests', { retryAfterSeconds });
 
 interface PgLikeError {
   code?: unknown;
@@ -40,6 +46,8 @@ export function fromDatabaseError(error: unknown): HttpError | undefined {
       return forbidden();
     case 'CB002':
       return stepUpRequired();
+    case 'CB004': // a stage only some roles put items into
+      return forbidden('stage_restricted');
     case 'CB003':
       return conflict('rule_violation');
     case '23505':
