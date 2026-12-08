@@ -7,6 +7,12 @@ import type {
   FormView,
   SaveBrand,
 } from '@cerebro/shared';
+import type {
+  CreationOptionsJson,
+  NewPasskey,
+  PasskeyAnswer,
+  RequestOptionsJson,
+} from './passkey.js';
 import type { Proof, Puzzle } from './proof.js';
 import { currentEra, dropKept, forget, recall, remember } from './offline/store.js';
 import type { ListView } from './router.js';
@@ -643,6 +649,14 @@ async function exportSheet(listId: string): Promise<Blob> {
   return response.blob();
 }
 
+/** One of the person's passkeys (D92). */
+export interface PasskeyView {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
 export const api = {
   setupStatus: () => request<SetupStatus>('GET', '/api/setup/status'),
   setupTotp: (input: { setupToken: string; email: string }) =>
@@ -651,9 +665,15 @@ export const api = {
     request<{ recoveryCodes: string[] }>('POST', '/api/setup', input),
 
   signIn: (input: { email: string; password: string; proof?: Proof }) =>
-    request<{ next: 'totp' | 'enroll_totp' }>('POST', '/api/auth/login', input),
+    request<{ next: 'totp' | 'enroll_totp'; passkey?: boolean }>('POST', '/api/auth/login', input),
   signInPuzzle: () => request<Puzzle>('GET', '/api/auth/proof'),
-  verify: (input: { code: string } | { recoveryCode: string }) =>
+  passkeySignInOptions: () => request<RequestOptionsJson>('POST', '/api/auth/login/passkey'),
+  passkeys: () => request<PasskeyView[]>('GET', '/api/me/passkeys'),
+  passkeyOptions: () => request<CreationOptionsJson>('POST', '/api/me/passkeys/options'),
+  addPasskey: (name: string, response: NewPasskey) =>
+    request<PasskeyView>('POST', '/api/me/passkeys', { name, response }),
+  removePasskey: (id: string) => request<{ ok: true }>('DELETE', `/api/me/passkeys/${id}`),
+  verify: (input: { code: string } | { recoveryCode: string } | { passkey: PasskeyAnswer }) =>
     request<SignInResult>('POST', '/api/auth/login/verify', input),
   enrollStart: () => request<Enrollment>('POST', '/api/auth/totp/enroll'),
   enrollConfirm: (code: string) =>

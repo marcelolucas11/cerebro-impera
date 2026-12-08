@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { api, ApiError, type SignInResult } from '../api.js';
+import { answerWithPasskey, passkeysSupported } from '../passkey.js';
 import { solve } from '../proof.js';
 import { keepsOffline, setKeepsOffline } from '../offline/store.js';
 import { CodeField } from '../ui/Authenticator.js';
@@ -13,7 +14,7 @@ export function SignIn({
 }: {
   instanceName: string;
   notice?: string | undefined;
-  onPassword: (next: 'totp' | 'enroll_totp') => void;
+  onPassword: (next: 'totp' | 'enroll_totp', passkey: boolean) => void;
 }): ReactNode {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -25,15 +26,15 @@ export function SignIn({
     useCallback(async () => {
       await setKeepsOffline(!shared);
       try {
-        const { next } = await api.signIn({ email, password });
-        onPassword(next);
+        const { next, passkey } = await api.signIn({ email, password });
+        onPassword(next, passkey === true);
       } catch (failure) {
         if (!(failure instanceof ApiError && failure.code === 'proof_required')) throw failure;
         setProving(true);
         try {
           const proof = await solve(await api.signInPuzzle());
-          const { next } = await api.signIn({ email, password, proof });
-          onPassword(next);
+          const { next, passkey } = await api.signIn({ email, password, proof });
+          onPassword(next, passkey === true);
         } finally {
           setProving(false);
         }
@@ -99,13 +100,23 @@ export function SignIn({
 
 export function SecondFactor({
   instanceName,
+  passkey,
   onResult,
   onRestart,
 }: {
   instanceName: string;
+  /** The person has a passkey that may stand in for the code (D92). */
+  passkey: boolean;
   onResult: (result: SignInResult) => void;
   onRestart: () => void;
 }): ReactNode {
+  const withPasskey = useAction(
+    useCallback(async () => {
+      const answer = await answerWithPasskey(await api.passkeySignInOptions());
+      if (answer === null) return;
+      onResult(await api.verify({ passkey: answer }));
+    }, [onResult]),
+  );
   const [mode, setMode] = useState<'code' | 'recovery'>('code');
   const [code, setCode] = useState('');
   const [recoveryCode, setRecoveryCode] = useState('');
@@ -123,6 +134,15 @@ export function SecondFactor({
       gates={SIGN_IN_GATES}
       current={1}
     >
+      {passkey && passkeysSupported() ? (
+        <div className="actions">
+          <Button busy={withPasskey.busy} onClick={withPasskey.run}>
+            Entrar com a chave de acesso
+          </Button>
+          {withPasskey.error ? <Notice tone="error">{withPasskey.error}</Notice> : null}
+          <p className="field-note">Ou digite o código do autenticador:</p>
+        </div>
+      ) : null}
       <Form onSubmit={submit.run}>
         {mode === 'code' ? (
           <CodeField
