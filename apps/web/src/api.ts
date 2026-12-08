@@ -649,6 +649,13 @@ async function exportSheet(listId: string): Promise<Blob> {
   return response.blob();
 }
 
+/** Notices on the phone (D93): the installation's key, the kinds chosen, the devices. */
+export interface PushSettings {
+  publicKey: string;
+  kinds: string[];
+  endpoints: string[];
+}
+
 /** One of the person's passkeys (D92). */
 export interface PasskeyView {
   id: string;
@@ -906,6 +913,12 @@ export const api = {
   exportSettings: () => request<{ needsApproval: boolean }>('GET', '/api/settings/export'),
   setExportSettings: (needsApproval: boolean) =>
     request<{ needsApproval: boolean }>('PUT', '/api/settings/export', { needsApproval }),
+  pushSettings: () => request<PushSettings>('GET', '/api/me/push'),
+  subscribePush: (subscription: unknown) =>
+    request<{ ok: true }>('POST', '/api/me/push/subscriptions', subscription),
+  unsubscribePush: (endpoint: string) =>
+    request<{ ok: true }>('DELETE', '/api/me/push/subscriptions', { endpoint }),
+  setPushKinds: (kinds: string[]) => request<{ ok: true }>('PUT', '/api/me/push/kinds', { kinds }),
   attachmentUrl: (id: string, options: { inline?: boolean } = {}) =>
     `/api/attachments/${id}/content${options.inline === true ? '?inline=1' : ''}`,
 

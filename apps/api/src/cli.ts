@@ -13,6 +13,7 @@ import { purgeAttachments, resumeScans } from './modules/attachments.js';
 import { automationsDue, purgeAutomationRuns } from './modules/automations.js';
 import { checkBackups } from './modules/backups.js';
 import { makeWeeklyReport } from './modules/reports.js';
+import { httpTransport, sendPushes } from './modules/push.js';
 import { purgeTrash } from './modules/structure.js';
 import { notifyDue } from './modules/notifications.js';
 import { join } from 'node:path';
@@ -129,8 +130,30 @@ async function commandServe(): Promise<void> {
   const purgeTimer = setInterval(purge, 60 * 60 * 1000);
   purgeTimer.unref();
 
+  // Notices on the phone go out within half a minute (D93).
+  let pushing = false;
+  const pushNow = (): void => {
+    if (pushing) return;
+    pushing = true;
+    sendPushes(pools.app, {
+      vault: deps.vault,
+      origin: config.publicOrigin,
+      now: Date.now(),
+      transport: httpTransport,
+    })
+      .catch((error: unknown) => {
+        app.log.error({ err: error }, 'notices to phones failed; they will be tried again');
+      })
+      .finally(() => {
+        pushing = false;
+      });
+  };
+  const pushTimer = setInterval(pushNow, 30 * 1000);
+  pushTimer.unref();
+
   const shutdown = (): void => {
     clearInterval(purgeTimer);
+    clearInterval(pushTimer);
     void app
       .close()
       .then(() => closePools(pools))

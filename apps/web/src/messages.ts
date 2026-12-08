@@ -32,6 +32,9 @@ function wait(seconds: number): string {
 const BY_CODE: Record<string, string> = {
   network: 'Não foi possível falar com o servidor. Confira sua conexão e tente de novo.',
   invalid_credentials: 'E-mail ou senha incorretos.',
+  push_blocked:
+    'Os avisos estão bloqueados neste navegador. Libere nas configurações dele e tente de novo.',
+  not_a_push_service: 'Este navegador usa um serviço de avisos que o aplicativo não conhece.',
   passkey_refused:
     'A chave de acesso não foi aceita. Tente de novo ou use o código do autenticador.',
   passkey_expired: 'Demorou demais para criar a chave. Tente de novo.',
