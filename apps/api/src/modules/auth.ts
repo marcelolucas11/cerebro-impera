@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { checkPassword } from '@cerebro/shared';
+import type {
+  AuthenticationResponseJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+} from '@simplewebauthn/server';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Actor } from '../actor.js';
 import {
@@ -21,9 +25,11 @@ import {
   SESSION_COOKIE,
   setCookie,
 } from '../http/cookies.js';
-import { badRequest, conflict, forbidden, unauthorized } from '../http/errors.js';
+import { badRequest, conflict, forbidden, HttpError, unauthorized } from '../http/errors.js';
 import { addressGroup } from '../http/proxy.js';
 import { clientIp, userAgent } from '../http/request.js';
+import { checkPasskey, hasPasskeys, signInOptions } from './passkeys.js';
+import { acceptProof, proofNeeded, type Proof } from './proof.js';
 import {
   ACCOUNT_POLICY,
   assertNotLocked,
@@ -38,7 +44,8 @@ const MAX_CHALLENGE_ATTEMPTS = 5;
 const DEVICE_COOKIE_SECONDS = 400 * 24 * 3600;
 
 export type LoginResult = { status: 'authenticated' } | { status: 'device_pending' };
-export type SecondFactor = { code: string } | { recoveryCode: string };
+export type SecondFactor =
+  { code: string } | { recoveryCode: string } | { passkey: AuthenticationResponseJSON };
 
 interface DeviceRow {
   id: string;
@@ -203,8 +210,11 @@ async function checkSecondFactor(
   userId: string,
   ip: string | null,
   input: SecondFactor,
+  /** The sign-in under way: a passkey answers only one of these (D92). */
+  challengeId: string | null = null,
 ): Promise<boolean> {
   const db = deps.pools.auth;
+  if ('passkey' in input) return checkPasskey(deps, challengeId, userId, input.passkey);
   if ('code' in input) {
     const totp = await one<{ secret_enc: Buffer; last_step: string }>(
       db,
@@ -504,8 +514,8 @@ export async function login(
   deps: Deps,
   request: FastifyRequest,
   reply: FastifyReply,
-  body: { email: string; password: string },
-): Promise<{ next: 'totp' }> {
+  body: { email: string; password: string; proof?: Proof | undefined },
+): Promise<{ next: 'totp'; passkey: boolean }> {
   const db = deps.pools.auth;
   const ip = clientIp(request);
   await assertNotLocked(db, ipKey(ip));
@@ -519,6 +529,14 @@ export async function login(
   const device = user ? await findDevice(db, request, user.id) : undefined;
   const key = user ? accountKey(user.id, device) : emailKey(deps, body.email);
   await assertNotLocked(db, key);
+  // After a few wrong passwords, the next try costs some work first (D91). The password is
+  // not even looked at without it, so nothing is learned and no failure is counted.
+  if (await proofNeeded(db, [ipKey(ip), key])) {
+    const solved =
+      body.proof !== undefined &&
+      (await acceptProof(db, deps.vault, ip ?? '', body.proof, deps.now()));
+    if (!solved) throw new HttpError(428, 'proof_required');
+  }
 
   let passwordOk = false;
   if (user && user.password_hash !== null && user.status === 'active') {
@@ -547,7 +565,17 @@ export async function login(
   // with the password alone: whoever stopped halfway asks for a new link.
   if (!enrolled) throw unauthorized('authenticator_missing');
   await issueChallenge(db, reply, user.id, ip);
-  return { next: 'totp' };
+  // Said only after the right password: whether a passkey may stand in for the code.
+  return { next: 'totp', passkey: await hasPasskeys(db, user.id) };
+}
+
+/** The options for answering this sign-in with a passkey instead of the code (D92). */
+export async function passkeySignInOptions(
+  deps: Deps,
+  request: FastifyRequest,
+): Promise<PublicKeyCredentialRequestOptionsJSON> {
+  const challenge = await loadChallenge(deps.pools.auth, request);
+  return signInOptions(deps, challenge.id, challenge.userId);
 }
 
 export async function verifySecondFactor(
@@ -565,7 +593,7 @@ export async function verifySecondFactor(
   await assertNotLocked(db, key);
   await spendAttempt(db, challenge);
 
-  if (!(await checkSecondFactor(deps, challenge.userId, ip, input))) {
+  if (!(await checkSecondFactor(deps, challenge.userId, ip, input, challenge.id))) {
     await failedAttempt(deps, {
       ip,
       userId: challenge.userId,
@@ -716,6 +744,7 @@ export async function acceptInvite(
     // Whatever second factor and sessions existed before are void: a reset
     // starts the person from a clean slate.
     await run(tx, sql`DELETE FROM auth.totp WHERE user_id = ${invite.user_id}`);
+    await run(tx, sql`DELETE FROM auth.passkeys WHERE user_id = ${invite.user_id}`);
     await run(tx, sql`DELETE FROM auth.recovery_codes WHERE user_id = ${invite.user_id}`);
     await run(
       tx,

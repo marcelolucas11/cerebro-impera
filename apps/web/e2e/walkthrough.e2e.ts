@@ -2355,6 +2355,37 @@ test("the owner gives the app the company's color and logo, seen from the sign-i
   );
 });
 
+test('a passkey stands in for the code at the sign-in, after the password', async () => {
+  // A passkey kept by the browser, as a phone or a security key would.
+  const cdp = await owner.context().newCDPSession(owner);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+    },
+  });
+  await sql('UPDATE auth.sessions SET step_up_at = now() WHERE revoked_at IS NULL');
+  await owner.getByRole('link', { name: 'Olívia Dona' }).click();
+  await heading(owner, 'Minha conta');
+  const keys = owner.getByRole('region', { name: 'Chaves de acesso' });
+  await keys.getByLabel('Nome da chave').fill('Notebook');
+  await keys.getByRole('button', { name: 'Criar chave de acesso' }).click();
+  await expect(keys.getByRole('button', { name: 'Remover a chave Notebook' })).toBeVisible();
+  await shot(owner, 'chaves-de-acesso');
+
+  await owner.getByRole('button', { name: 'Sair' }).click();
+  await signIn(owner, 'olivia@exemplo.test', `${PASSWORD}-nova`);
+  await heading(owner, 'Confirme que é você');
+  await shot(owner, 'entrar-com-chave');
+  await owner.getByRole('button', { name: 'Entrar com a chave de acesso' }).click();
+  await heading(owner, 'Seus espaços');
+  await cdp.detach();
+});
+
 test('signing out takes everything the device kept, the key included', async () => {
   const kept = (): Promise<boolean> =>
     owner.evaluate(async () =>
@@ -2364,6 +2395,23 @@ test('signing out takes everything the device kept, the key included', async () 
   await owner.getByRole('button', { name: 'Sair' }).click();
   await heading(owner, 'Entrar');
   expect(await kept()).toBe(false);
+});
+
+test('after a few wrong passwords, the sign-in asks the browser for a small proof of work', async () => {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await signIn(owner, 'olivia@exemplo.test', `senha-errada-${String(attempt)}-xyz`);
+    await expect(owner.getByRole('alert')).toHaveText('E-mail ou senha incorretos.');
+  }
+  const asked = owner.waitForResponse(
+    (response) => response.url().endsWith('/api/auth/login') && response.status() === 428,
+  );
+  const solved = owner.waitForResponse((response) => response.url().endsWith('/api/auth/proof'));
+  // Her password since she changed it.
+  await signIn(owner, 'olivia@exemplo.test', `${PASSWORD}-nova`);
+  await asked;
+  await solved;
+  // The page solved it on its own and went on to the second factor.
+  await expect(owner.getByLabel('Código de 6 dígitos')).toBeVisible();
 });
 
 test('the page never broke its own security policy along the way', () => {

@@ -1584,6 +1584,41 @@ decide o próprio pedido, e cada pessoa só vê os próprios pedidos (os Donos v
 um Dono quando configurado. Vem ligado: é o mais seguro, e uma equipe de 3 a 20 pessoas exporta
 pouco. **Rever com o mantenedor** se a aprovação atrapalhar o dia a dia.
 
+## D91 — Prova de trabalho na entrada depois de senhas erradas
+
+**Decisão.** Depois de 3 senhas erradas na última hora, vindas do mesmo endereço ou para a mesma
+conta (ou e-mail que não existe), a próxima tentativa precisa trazer uma pequena prova de
+trabalho: o servidor entrega um enigma assinado, ligado ao endereço e válido por 5 minutos, e o
+navegador procura um número que, junto do sal, dá um SHA-256 começando com 17 bits zero (cerca de
+130 mil tentativas, perto de um segundo). Sem a prova, o servidor nem olha a senha e não conta a
+tentativa; cada prova vale uma vez. O bloqueio progressivo continua igual por cima disso.
+
+**Por quê.** É o CAPTCHA que o plano pedia, sem serviço de fora (nenhum dado sai da instalação),
+sem imagem para decifrar e sem nada a fazer para a pessoa: a página resolve sozinha, com um aviso
+de "um instante". Para quem tenta senhas aos milhares, cada tentativa passa a custar um segundo de
+processamento. Os formulários públicos continuam com o carimbo de tempo e o limite por endereço
+(D71): a página deles não roda script.
+
+## D92 — Chaves de acesso (passkeys) no lugar do código, na entrada
+
+**Decisão.** Em "Minha conta", cada pessoa pode criar chaves de acesso (no celular, no computador
+ou numa chave física), até 10, com o código do autenticador recente para criar e para remover. Na
+entrada, depois da senha certa, quem tem uma chave pode usá-la no lugar do código. A senha
+continua sendo pedida antes, e o autenticador continua valendo: é o caminho de volta se a chave se
+perder. O desafio de cada entrada é do servidor, fica guardado com a própria entrada e serve uma
+vez, mesmo se a resposta for recusada; a resposta precisa vir do endereço da instalação, de uma
+chave da própria pessoa, com o contador avançando (uma chave copiada é recusada). Uma resposta
+recusada conta como código errado no bloqueio progressivo. Redefinir o acesso da pessoa apaga as
+chaves dela. O código recente pedido nas ações críticas continua sendo o do autenticador.
+
+Dependência nova: `@simplewebauthn/server` 14.1.0 (publicada em 06/11/2026), a biblioteca mais
+usada para conferir WebAuthn no servidor, com as dependências dela (`@peculiar/*`,
+`@levischuck/tiny-cbor`, `@hexagon/base64`). Conferir as assinaturas e o formato CBOR à mão seria
+código de segurança novo sem necessidade. No navegador, nenhuma: a API nativa basta.
+
+**Por quê.** O plano pede o autenticador com passkey opcional. Com a chave, a entrada fica mais
+rápida no celular e não depende de digitar o código.
+
 ## D93 — Avisos no celular (Web Push)
 
 **Decisão.** Em "Minha conta › Avisos no celular", cada pessoa liga os avisos por aparelho (até 10)

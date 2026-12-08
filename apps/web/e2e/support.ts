@@ -87,7 +87,8 @@ export async function heading(page: Page, name: string): Promise<void> {
 export function watch(page: Page, problems: string[], who: string): void {
   page.on('console', (message) => {
     if (message.type() !== 'error' && message.type() !== 'warning') return;
-    if (/status of 40[0-9]/.test(message.text())) return;
+    // A refusal the page expects and handles (401, 403, 404, 409, 428 for the sign-in proof...).
+    if (/status of 4[0-9]{2} /.test(message.text())) return;
     problems.push(`[${who}] ${message.type()}: ${message.text()}`);
   });
   page.on('pageerror', (error) => problems.push(`[${who}] ${error.message}`));
