@@ -36,7 +36,7 @@ servidor, com conflito por campo; o push espera a decisão D51 (ver `docs/design
 | 8. Atualizador assinado                                           | pronto no código; falta a 1ª release |
 | 9. Backup e restauração                                           | pronto no código; Drive no servidor  |
 | 10. White label, assistente visual e formulários                  | pronto no código; nomes no servidor  |
-| **11. Blindagem (revisão independente)**                          | pronta no código, menos a carga      |
+| **11. Blindagem (revisão independente)**                          | pronta no código (D72 a D94)         |
 | 12. Implantação                                                   | só com autorização do mantenedor     |
 | 13. Migração de dados                                             | só com autorização do mantenedor     |
 
@@ -430,7 +430,6 @@ pnpm check
      a instalação pedir, a aprovação de um Dono (hoje as ações críticas pedem só o código);
    - marca d'água com nome, data e endereço nas telas de listas sensíveis e de segredos revelados
      (no lugar de bloquear captura de tela, que o navegador não permite);
-   - teste de carga (Fase 11): os testes de ataque existem; a carga não foi medida;
    - CAPTCHA depois de falhas seguidas na entrada (o bloqueio progressivo já existe).
 3. Push no celular, quando o mantenedor decidir quais avisos (D51).
 4. Relatório por e-mail, quando o mantenedor decidir o servidor de e-mail (D60).

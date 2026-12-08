@@ -1639,6 +1639,21 @@ seguidas é esquecido. Sem dependência nova: a cifra e a assinatura usam o `nod
 com cada pessoa (era a pergunta do D51). No iPhone e no iPad, só com o aplicativo na Tela de
 Início e iOS 16.4 ou mais novo (ponto de atenção 6).
 
+## D94 — Teste de carga: 20 pessoas ao mesmo tempo, em todo pull request
+
+**Decisão.** `pnpm --filter @cerebro/api load` sobe a API de verdade (HTTP e PostgreSQL reais) com
+uma lista de 300 itens e põe 20 pessoas (a equipe do plano daqui a um ano) trabalhando juntas por
+60 segundos: cada uma lê a estrutura, a lista, a página inicial e os avisos, e de vez em quando
+cria, muda ou comenta um item, quatro vezes por segundo (bem mais rápido que uma pessoa). Reprova
+com qualquer erro ou se os 5% mais lentos passarem de 300 ms nas leituras ou 500 ms nas escritas.
+Roda no CI como "Teste de carga" (fora dos passos obrigatórios, para não travar um PR por um
+servidor lento do GitHub).
+
+Medido em 07/12/2026, numa máquina de 2 núcleos: 75 pedidos por segundo, p95 de 28 ms nas
+leituras e 41 ms nas escritas, nenhum erro. Com 60 pessoas no mesmo endereço (200 pedidos por
+segundo), o limite por endereço (6 000 por minuto, D54) começa a recusar: numa empresa em que
+muita gente sai pelo mesmo IP, ajustar `CEREBRO_REQUESTS_PER_MINUTE` se isso aparecer.
+
 ## Adiado, com motivo
 
 | Item                                                  | Situação                                                                                                     |
