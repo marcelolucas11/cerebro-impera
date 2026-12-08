@@ -75,6 +75,38 @@ jobs:
       - name: Testes
         run: pnpm test
 
+  load:
+    name: Teste de carga
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Instalar dependências (lockfile congelado, sem scripts de instalação)
+        run: pnpm install --frozen-lockfile
+      - name: PostgreSQL descartável
+        run: |
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::${password}"
+          docker run --detach --name cerebro-load-pg \
+            --env POSTGRES_PASSWORD="${password}" \
+            --publish 127.0.0.1:5432:5432 \
+            postgres:16@sha256:dd2bf3ce2dc83a81674cf7f217fcfd8a5009a4b325dda5b843bfee82a06cff6f
+          for _ in $(seq 1 60); do
+            if docker exec cerebro-load-pg pg_isready --username postgres --quiet; then break; fi
+            sleep 1
+          done
+          docker exec cerebro-load-pg pg_isready --username postgres
+          echo "TEST_PG_ADMIN_URL=postgres://postgres:${password}@127.0.0.1:5432/postgres" >> "${GITHUB_ENV}"
+      - name: 20 pessoas trabalhando ao mesmo tempo por 60 s
+        run: pnpm --filter @cerebro/api load --silent=false
+
   browser:
     name: Percurso em navegador real
     runs-on: ubuntu-24.04
