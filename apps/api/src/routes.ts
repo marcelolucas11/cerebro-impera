@@ -120,11 +120,9 @@ const mailAddress = z
   .max(254)
   .regex(/^[^@\s]{1,64}@[A-Za-z0-9.-]{1,253}$/);
 const mailSettingsSchema = z.strictObject({
-  host: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z0-9.-]{1,253}$/),
-  port: z.number().int().min(1).max(65535),
+  // A name of a mail server out there: never an address, nor a name of this network (D98).
+  host: z.string().trim().max(253).refine(mail.isMailHostName, 'not a mail server name'),
+  port: z.union([z.literal(25), z.literal(465), z.literal(587), z.literal(2525)]),
   security: z.enum(['tls', 'starttls']),
   username: z.string().max(254),
   password: z.string().max(500).optional(),
@@ -276,7 +274,7 @@ export function registerRoutes(app: FastifyInstance, deps: Deps): void {
   );
   app.post('/api/me/push/subscriptions', async (request) => {
     const body = parse(pushSubscriptionSchema, request.body);
-    await signedIn(request, (tx, actor) => push.subscribe(tx, actor, body));
+    await signedIn(request, (tx) => push.subscribe(tx, body));
     return { ok: true };
   });
   app.delete('/api/me/push/subscriptions', async (request) => {

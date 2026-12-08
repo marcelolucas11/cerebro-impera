@@ -11,7 +11,7 @@ import {
   type RegistrationResponseJSON,
 } from '@simplewebauthn/server';
 import { requireStepUp, type Actor } from '../actor.js';
-import { one, rows, run, sql, type Queryable } from '../db.js';
+import { inTransaction, one, rows, run, sql, type Queryable } from '../db.js';
 import type { Deps } from '../deps.js';
 import { badRequest, conflict, notFound } from '../http/errors.js';
 
@@ -80,7 +80,8 @@ export async function registrationOptions(
     sql`INSERT INTO auth.passkey_registrations (session_id, challenge, expires_at)
         VALUES (${actor.sessionId}, ${challenge}, now() + make_interval(secs => ${CHALLENGE_TTL_MS / 1000}))
         ON CONFLICT (session_id) DO UPDATE
-          SET challenge = EXCLUDED.challenge, expires_at = EXCLUDED.expires_at`,
+          SET challenge = EXCLUDED.challenge, expires_at = EXCLUDED.expires_at,
+              consumed_at = NULL`,
   );
   return generateRegistrationOptions({
     rpName: settings?.instance_name ?? 'Cérebro',
@@ -108,11 +109,12 @@ export async function addPasskey(
 ): Promise<PasskeyView> {
   requireStepUp(actor);
   const db = deps.pools.auth;
-  // The challenge is used once, whatever the answer.
+  // The challenge is used once, whatever the answer. Taking it is what lets the database
+  // accept the new key, right after, for this person alone (D98).
   const pending = await one<{ challenge: string }>(
     db,
-    sql`DELETE FROM auth.passkey_registrations
-        WHERE session_id = ${actor.sessionId} AND expires_at > now()
+    sql`UPDATE auth.passkey_registrations SET consumed_at = now()
+        WHERE session_id = ${actor.sessionId} AND expires_at > now() AND consumed_at IS NULL
         RETURNING challenge`,
   );
   if (!pending) throw badRequest('passkey_expired');
@@ -131,25 +133,32 @@ export async function addPasskey(
   }
   if (!verified.verified) throw badRequest('passkey_refused');
   const credential = verified.registrationInfo.credential;
-  const count = await one<{ count: number }>(
-    db,
-    sql`SELECT count(*)::int AS count FROM auth.passkeys WHERE user_id = ${actor.userId}`,
-  );
-  if ((count?.count ?? 0) >= MAX_PASSKEYS) throw conflict('too_many_passkeys');
-  const added = await one<{ id: string; name: string; created_at: Date }>(
-    db,
-    sql`INSERT INTO auth.passkeys (id, user_id, public_key, counter, transports, name)
-        VALUES (${credential.id}, ${actor.userId}, ${Buffer.from(credential.publicKey)},
-                ${credential.counter}, ${credential.transports ?? []}, ${name})
-        ON CONFLICT (id) DO NOTHING
-        RETURNING id, name, created_at`,
-  );
-  if (!added) throw conflict('already_exists');
-  await run(
-    db,
-    sql`SELECT audit.record_as(${actor.userId}, ${ip}::inet, 'passkey.added',
-                               'user', ${actor.userId}, ${JSON.stringify({ name })}::jsonb)`,
-  );
+  const added = await inTransaction(db, async (tx) => {
+    const count = await one<{ count: number }>(
+      tx,
+      sql`SELECT count(*)::int AS count FROM auth.passkeys WHERE user_id = ${actor.userId}`,
+    );
+    if ((count?.count ?? 0) >= MAX_PASSKEYS) throw conflict('too_many_passkeys');
+    const row = await one<{ id: string; name: string; created_at: Date }>(
+      tx,
+      sql`INSERT INTO auth.passkeys (id, user_id, public_key, counter, transports, name)
+          VALUES (${credential.id}, ${actor.userId}, ${Buffer.from(credential.publicKey)},
+                  ${credential.counter}, ${credential.transports ?? []}, ${name})
+          ON CONFLICT (id) DO NOTHING
+          RETURNING id, name, created_at`,
+    );
+    if (!row) throw conflict('already_exists');
+    await run(
+      tx,
+      sql`DELETE FROM auth.passkey_registrations WHERE session_id = ${actor.sessionId}`,
+    );
+    await run(
+      tx,
+      sql`SELECT audit.record_as(${actor.userId}, ${ip}::inet, 'passkey.added',
+                                 'user', ${actor.userId}, ${JSON.stringify({ name })}::jsonb)`,
+    );
+    return row;
+  });
   return { id: added.id, name: added.name, createdAt: added.created_at, lastUsedAt: null };
 }
 

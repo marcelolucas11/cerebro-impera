@@ -5,7 +5,14 @@ import { parsePublicOrigin } from '../config.js';
 import { Cerebro } from './cerebro.js';
 import { ClickUp } from './clickup.js';
 import { fetchHttp } from './http.js';
-import { compare, importItems, importStructure, type ImportContext, type Report } from './run.js';
+import {
+  compare,
+  importItems,
+  importStructure,
+  printable,
+  type ImportContext,
+  type Report,
+} from './run.js';
 import { ImportState } from './state.js';
 
 /*
@@ -89,7 +96,7 @@ export async function runImport(args: readonly string[]): Promise<void> {
   const dir = env.CEREBRO_IMPORT_DIR ?? '/opt/cerebro/import';
   const timeZone = env.TZ ?? 'UTC';
   const say = (line: string): void => {
-    process.stdout.write(`${line}\n`);
+    process.stdout.write(`${printable(line)}\n`);
   };
 
   const token = await ask('Token do ClickUp (não aparece nem fica guardado): ', true);

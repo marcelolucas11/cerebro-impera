@@ -1,6 +1,12 @@
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { sendReportMail, type MailMessage, type SmtpOptions } from '../src/modules/mail.js';
+import {
+  isPublicAddress,
+  mailServerAddress,
+  sendReportMail,
+  type MailMessage,
+  type SmtpOptions,
+} from '../src/modules/mail.js';
 import { startSender } from '../src/sender/main.js';
 import { codeFor, createTestEnv, expireStepUp, type Person, type TestEnv } from './support/env.js';
 import { attempt, bind, buildScenario, connectAs, type Scenario } from './support/scenario.js';
@@ -134,6 +140,103 @@ describe('the mail server', () => {
     );
     expect(failed.body.error.code).toBe('mail_failed');
     failing = false;
+  });
+});
+
+describe('the mail server’s password (D98)', () => {
+  it('stays with the server it was given for: another server, and it is gone', async () => {
+    await confirm(s.owner);
+    await s.owner.browser.put('/api/settings/mail', SETTINGS);
+    await confirm(s.owner);
+    const moved = await s.owner.browser.put<{ hasPassword: boolean }>('/api/settings/mail', {
+      ...SETTINGS,
+      host: 'smtp.outro-servidor.test',
+      password: undefined,
+    });
+    expect(moved.status).toBe(200);
+    expect(moved.body.hasPassword).toBe(false);
+    const alert = await env.admin.query(
+      `SELECT metadata FROM app.security_alerts WHERE kind = 'mail_server_changed'`,
+    );
+    expect(alert.rows).toEqual([
+      { metadata: { from: 'smtp.exemplo.test', to: 'smtp.outro-servidor.test' } },
+    ]);
+    // Nor with another account on the same server.
+    await confirm(s.owner);
+    await s.owner.browser.put('/api/settings/mail', SETTINGS);
+    await confirm(s.owner);
+    const other = await s.owner.browser.put<{ hasPassword: boolean }>('/api/settings/mail', {
+      ...SETTINGS,
+      username: 'outra-conta@exemplo.test',
+      password: undefined,
+    });
+    expect(other.body.hasPassword).toBe(false);
+    // And a password sealed for one server does not open for another.
+    await confirm(s.owner);
+    await s.owner.browser.put('/api/settings/mail', SETTINGS);
+    await env.admin.query(`UPDATE app.mail_settings SET host = 'smtp.outro-servidor.test'`);
+    sent.length = 0;
+    await confirm(s.owner);
+    expect((await s.owner.browser.post('/api/settings/mail/test')).status).toBe(400);
+    expect(sent).toEqual([]);
+    await env.admin.query(`UPDATE app.mail_settings SET host = 'smtp.exemplo.test'`);
+  });
+
+  it('goes only to a mail server out there, on a mail port', async () => {
+    for (const change of [
+      { host: 'postgres' },
+      { host: 'localhost' },
+      { host: '10.0.0.5' },
+      { host: '127.0.0.1' },
+      { host: 'smtp.empresa.local' },
+      { host: 'servidor.internal' },
+      { port: 5432 },
+      { port: 6379 },
+    ]) {
+      await confirm(s.owner);
+      const refused = await s.owner.browser.put('/api/settings/mail', { ...SETTINGS, ...change });
+      expect(refused.status, JSON.stringify(change)).toBe(400);
+    }
+    // The database holds the same rule.
+    await expect(env.admin.query(`UPDATE app.mail_settings SET host = 'clamav'`)).rejects.toThrow();
+    await expect(env.admin.query('UPDATE app.mail_settings SET port = 3310')).rejects.toThrow();
+    for (const host of ['10.0.0.5', 'smtp.empresa.local', 'localhost.localdomain']) {
+      await expect(
+        env.admin.query('UPDATE app.mail_settings SET host = $1', [host]),
+        host,
+      ).rejects.toThrow();
+    }
+  });
+
+  it('is sent only to a public address, the one the name was checked for', async () => {
+    const resolve = (answers: string[]) => () =>
+      Promise.resolve(answers.map((address) => ({ address })));
+    expect(await mailServerAddress('smtp.exemplo.test', resolve(['203.0.113.10']))).toBe(
+      '203.0.113.10',
+    );
+    for (const internal of [
+      ['10.1.2.3'],
+      ['172.20.0.4'],
+      ['192.168.0.9'],
+      ['127.0.0.1'],
+      ['169.254.169.254'],
+      ['100.64.1.1'],
+      ['0.0.0.0'],
+      ['::1'],
+      ['fd00::1'],
+      ['fe80::1'],
+      ['::ffff:10.0.0.1'],
+      ['203.0.113.10', '10.0.0.1'],
+      [],
+    ]) {
+      await expect(
+        mailServerAddress('smtp.exemplo.test', resolve(internal)),
+        internal.join(','),
+      ).rejects.toThrow();
+    }
+    await expect(mailServerAddress('postgres', resolve(['203.0.113.10']))).rejects.toThrow();
+    expect(isPublicAddress('2001:4860:4860::8888')).toBe(true);
+    expect(isPublicAddress('não é endereço')).toBe(false);
   });
 });
 

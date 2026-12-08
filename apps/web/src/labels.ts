@@ -66,6 +66,7 @@ export const ALERT_NAMES: Record<string, string> = {
   export_requested: 'Pedido para exportar uma lista',
   export_approval_off: 'Exportar deixou de precisar da aprovação de um Dono',
   report_recipient_added: 'Alguém de fora passou a receber o relatório por e-mail',
+  mail_server_changed: 'O relatório por e-mail passou a sair por outro servidor',
   bulk_delete: 'Vários itens mandados para a lixeira de uma vez',
   trash_volume: 'Muitos itens mandados para a lixeira em pouco tempo',
 };

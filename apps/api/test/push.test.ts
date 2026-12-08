@@ -9,7 +9,7 @@ import {
 import type pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { isPushEndpoint, sendPushes, type PushRequest } from '../src/modules/push.js';
-import { createTestEnv, type Person, type TestEnv } from './support/env.js';
+import { createTestEnv, signIn, type Person, type TestEnv } from './support/env.js';
 import { attempt, bind, buildScenario, connectAs, type Scenario } from './support/scenario.js';
 
 /*
@@ -301,5 +301,83 @@ describe('a notice going out', () => {
     await notify(s.ana, s.itemAna);
     await send();
     expect(sent).toEqual([]);
+  });
+});
+
+describe('a device that stops being hers (D98)', () => {
+  const count = async (endpoint: string) =>
+    Number(
+      (
+        await env.admin.query<{ n: string }>(
+          'SELECT count(*) AS n FROM app.push_subscriptions WHERE endpoint = $1',
+          [endpoint],
+        )
+      ).rows[0]?.n,
+    );
+
+  it('gets nothing more once she signs out there', async () => {
+    const phone = new Phone('https://fcm.googleapis.com/fcm/send/computador-da-sala');
+    expect(
+      (await s.ana.browser.post('/api/me/push/subscriptions', phone.subscription)).status,
+    ).toBe(200);
+    expect(await count(phone.endpoint)).toBe(1);
+    await s.ana.browser.post('/api/auth/logout');
+    expect(await count(phone.endpoint)).toBe(0);
+    await notify(s.ana, s.itemAna);
+    await send();
+    expect(sent).toEqual([]);
+    await signIn(env, s.ana);
+  });
+
+  it('passes to whoever turns them on next in the same browser', async () => {
+    const browser = new Phone('https://fcm.googleapis.com/fcm/send/navegador-dividido');
+    expect(
+      (await s.ana.browser.post('/api/me/push/subscriptions', browser.subscription)).status,
+    ).toBe(200);
+    // Her session ran out there without signing out; then Bruno turns notices on in it.
+    expect(
+      (await s.bruno.browser.post('/api/me/push/subscriptions', browser.subscription)).status,
+    ).toBe(200);
+    const owner = await env.admin.query<{ user_id: string }>(
+      'SELECT user_id FROM app.push_subscriptions WHERE endpoint = $1',
+      [browser.endpoint],
+    );
+    expect(owner.rows.map((row) => row.user_id)).toEqual([s.bruno.id]);
+    await notify(s.ana, s.itemAna);
+    await send();
+    expect(sent).toEqual([]);
+  });
+
+  it('gets nothing more once the device is revoked or her sessions are ended', async () => {
+    const phone = new Phone('https://fcm.googleapis.com/fcm/send/celular-perdido');
+    await s.ana.browser.post('/api/me/push/subscriptions', phone.subscription);
+    await s.owner.browser.post(`/api/users/${s.ana.id}/revoke-sessions`);
+    expect(await count(phone.endpoint)).toBe(0);
+    await signIn(env, s.ana);
+    await s.ana.browser.post('/api/me/push/subscriptions', phone.subscription);
+    expect(await count(phone.endpoint)).toBe(1);
+    // A device no longer approved, even with its session still on the record.
+    await env.admin.query(
+      `UPDATE auth.devices SET status = 'revoked' WHERE id = (
+         SELECT device_id FROM app.push_subscriptions WHERE endpoint = $1)`,
+      [phone.endpoint],
+    );
+    expect(await count(phone.endpoint)).toBe(0);
+  });
+
+  it('cannot be named by hand: only this session’s device', async () => {
+    expect(await bind(app, s.bruno)).toBe(true);
+    try {
+      expect(
+        await attempt(
+          app,
+          `INSERT INTO app.push_subscriptions (user_id, device_id, endpoint, p256dh, auth)
+           SELECT $1, d.id, 'https://fcm.googleapis.com/x', 'a', 'b' FROM auth.devices d LIMIT 1`,
+          [s.bruno.id],
+        ),
+      ).toMatchObject({ ok: false, code: '42501' });
+    } finally {
+      await app.query('ROLLBACK');
+    }
   });
 });

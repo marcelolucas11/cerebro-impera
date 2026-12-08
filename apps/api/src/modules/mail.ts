@@ -1,3 +1,5 @@
+import { lookup } from 'node:dns/promises';
+import { BlockList, isIP } from 'node:net';
 import { createTransport } from 'nodemailer';
 import type pg from 'pg';
 import { requireOwner, requireStepUp, type Actor } from '../actor.js';
@@ -30,16 +32,90 @@ export interface MailMessage {
 /** Sends one message through the given server. */
 export type Mailer = (server: SmtpOptions, message: MailMessage) => Promise<void>;
 
+const INTERNAL_SUFFIXES = /\.(local|internal|localhost|lan|home|corp)$/i;
+
+/**
+ * A name a mail server out there can have: with a dot, not an address, not a name that
+ * only means something inside this network (D98). The database holds the same rule.
+ */
+export function isMailHostName(host: string): boolean {
+  return (
+    /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(host) &&
+    !/^[0-9.]+$/.test(host) &&
+    !['localhost', 'localhost.localdomain'].includes(host.toLowerCase()) &&
+    !INTERNAL_SUFFIXES.test(host)
+  );
+}
+
+/** Addresses no mail server of the company is at: this machine, this network, nowhere. */
+const INTERNAL = new BlockList();
+for (const [network, prefix] of [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
+  ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
+  ['224.0.0.0', 4],
+  ['240.0.0.0', 4],
+] as const) {
+  INTERNAL.addSubnet(network, prefix, 'ipv4');
+}
+for (const [network, prefix] of [
+  ['::', 127],
+  ['fc00::', 7],
+  ['fe80::', 10],
+  ['ff00::', 8],
+  ['64:ff9b::', 96],
+  ['2001:db8::', 32],
+] as const) {
+  INTERNAL.addSubnet(network, prefix, 'ipv6');
+}
+
+export function isPublicAddress(address: string): boolean {
+  const family = isIP(address);
+  if (family === 0) return false;
+  // An IPv4 address written as IPv6 (::ffff:10.0.0.1) is checked against the IPv4 rules too.
+  if (family === 6) return !INTERNAL.check(address, 'ipv6');
+  return !INTERNAL.check(address, 'ipv4');
+}
+
+type Resolve = (host: string) => Promise<{ address: string }[]>;
+const resolveAll: Resolve = (host) => lookup(host, { all: true, order: 'verbatim' });
+
+/**
+ * Where to connect for a mail server: its name resolved once, refused if any address it
+ * gives is internal. The connection then goes to that address, with the name for TLS, so
+ * a second answer from the DNS cannot point it somewhere else.
+ */
+export async function mailServerAddress(
+  host: string,
+  resolve: Resolve = resolveAll,
+): Promise<string> {
+  if (!isMailHostName(host)) throw new Error('not a mail server name');
+  const found = await resolve(host);
+  const first = found[0];
+  if (first === undefined || found.some((entry) => !isPublicAddress(entry.address))) {
+    throw new Error('the mail server name points inside this network');
+  }
+  return first.address;
+}
+
 export const smtpMailer: Mailer = async (server, message) => {
+  const address = await mailServerAddress(server.host);
   const transport = createTransport({
-    host: server.host,
+    host: address,
     port: server.port,
     secure: server.security === 'tls',
     requireTLS: server.security === 'starttls',
     ...(server.username === ''
       ? {}
       : { auth: { user: server.username, pass: server.password ?? '' } }),
-    tls: { minVersion: 'TLSv1.2' },
+    // The certificate is checked against the name, not the address.
+    tls: { minVersion: 'TLSv1.2', servername: server.host },
     connectionTimeout: 15_000,
     greetingTimeout: 15_000,
     socketTimeout: 30_000,
@@ -68,7 +144,12 @@ export interface MailSettingsView {
 }
 
 const PURPOSE = 'mail-password';
-const CONTEXT = 'smtp';
+/**
+ * The password is sealed for one server and one account: opened for any other, it fails,
+ * so it never goes to a server it was not given for (D98).
+ */
+const context = (server: { host: string; port: number; username: string }): string =>
+  `smtp:${server.host.toLowerCase()}:${String(server.port)}:${server.username}`;
 
 export async function mailSettings(tx: Tx, actor: Actor): Promise<MailSettingsView | null> {
   requireOwner(actor);
@@ -111,7 +192,7 @@ export async function setMailSettings(
   const sealed =
     body.password === undefined || body.password === ''
       ? null
-      : vault.seal(PURPOSE, CONTEXT, Buffer.from(body.password, 'utf8'));
+      : vault.seal(PURPOSE, context(body), Buffer.from(body.password, 'utf8'));
   await run(
     tx,
     sql`SELECT app.set_mail_settings(${body.host}, ${body.port}, ${body.security},
@@ -121,8 +202,12 @@ export async function setMailSettings(
   return mailSettings(tx, actor);
 }
 
-const unseal = (vault: Vault, sealed: Buffer | null): string | null =>
-  sealed === null ? null : vault.open(PURPOSE, CONTEXT, sealed).toString('utf8');
+const unseal = (
+  vault: Vault,
+  server: { host: string; port: number; username: string },
+  sealed: Buffer | null,
+): string | null =>
+  sealed === null ? null : vault.open(PURPOSE, context(server), sealed).toString('utf8');
 
 /** A test message to the owner asking, with a recent code. */
 export async function sendTestMail(
@@ -150,7 +235,7 @@ export async function sendTestMail(
         port: row.port,
         security: row.security,
         username: row.username,
-        password: unseal(vault, row.password_sealed),
+        password: unseal(vault, row, row.password_sealed),
       },
       {
         from: row.from_address,
@@ -240,7 +325,7 @@ export async function sendReportMail(
         port: taken.port,
         security: taken.security,
         username: taken.username,
-        password: unseal(options.vault, taken.password_sealed),
+        password: unseal(options.vault, taken, taken.password_sealed),
       },
       {
         from: taken.from_address,

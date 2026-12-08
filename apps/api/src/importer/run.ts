@@ -41,16 +41,26 @@ export interface ImportContext {
   say: (line: string) => void;
 }
 
+/**
+ * Text that came from ClickUp, made safe to show on a terminal and keep in a file: no
+ * control characters, so a name cannot move the cursor, hide a line or change colours.
+ */
+export function printable(text: string): string {
+  // Control characters are exactly what this removes.
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ');
+}
+
 export class Report {
   readonly lines: string[] = [];
   readonly warnings: string[] = [];
 
   line(text: string): void {
-    this.lines.push(text);
+    this.lines.push(printable(text));
   }
 
   warn(text: string): void {
-    this.warnings.push(text);
+    this.warnings.push(printable(text));
   }
 
   text(): string {

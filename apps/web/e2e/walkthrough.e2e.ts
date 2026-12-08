@@ -1417,7 +1417,7 @@ test('a list goes out as a spreadsheet: an owner at once, an employee after an o
   ]);
   expect(ownersSheet.suggestedFilename()).toBe('Tarefas.csv');
   const ownersText = await readFile(await ownersSheet.path(), 'utf8');
-  expect(ownersText.startsWith('\uFEFFTítulo,Etapa,Responsáveis')).toBe(true);
+  expect(ownersText.startsWith('\uFEFF"Título";"Etapa";"Responsáveis"')).toBe(true);
   expect(ownersText).toContain('Subir campanha do cliente');
 
   // Ana asks; an owner approves; she takes it out once.

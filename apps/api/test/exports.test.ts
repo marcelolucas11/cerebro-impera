@@ -59,7 +59,7 @@ describe('an owner', () => {
     expect(got.headers['content-type']).toContain('text/csv');
     expect(String(got.headers['content-disposition'])).toContain('Tarefas.csv');
     const text = got.body.toString('utf8');
-    expect(text.startsWith('﻿Título,Etapa,Responsáveis')).toBe(true);
+    expect(text.startsWith('﻿"Título";"Etapa";"Responsáveis"')).toBe(true);
     // What someone typed that a spreadsheet would run stays text.
     expect(text).toContain(`"'=HYPERLINK(""http://exemplo.test"",""clique"")"`);
     const record = await env.admin.query(
@@ -356,13 +356,18 @@ describe('at the database, as the API itself', () => {
 });
 
 describe('a cell of the spreadsheet', () => {
-  it('quotes what it must, and keeps what looks like a formula as text', () => {
-    expect(cell('simples')).toBe('simples');
-    expect(cell('com, vírgula')).toBe('"com, vírgula"');
+  it('is always quoted, and keeps what looks like a formula as text', () => {
+    expect(cell('simples')).toBe('"simples"');
+    expect(cell('com; ponto e vírgula')).toBe('"com; ponto e vírgula"');
     expect(cell('aspas "aqui"')).toBe('"aspas ""aqui"""');
     expect(cell('linha\nnova')).toBe('"linha\nnova"');
     for (const start of ['=', '+', '-', '@', '\t', '\r']) {
-      expect(cell(`${start}1+1`).replace(/^"/, '').startsWith(`'${start}`)).toBe(true);
+      expect(cell(`${start}1+1`).startsWith(`"'${start}`)).toBe(true);
     }
+    // A value that would split into a new cell in a spreadsheet in Portuguese stays one cell.
+    expect(cell('x;=1+1;y')).toBe('"x;=1+1;y"');
+    // A number stays a number, negative too.
+    expect(cell('-12,50')).toBe('"-12,50"');
+    expect(cell('7')).toBe('"7"');
   });
 });

@@ -69,7 +69,9 @@ function MailForm({ initial }: { initial: Settings }): ReactNode {
       <h2>Relatório por e-mail</h2>
       <p className="field-note">
         Toda segunda-feira o relatório da semana vai para os Donos e para os endereços abaixo, pelo
-        servidor de e-mail da empresa. Listas sensíveis ficam fora do e-mail.
+        servidor de e-mail da empresa. Listas sensíveis ficam fora do e-mail. O servidor é dado pelo
+        nome (por exemplo smtp.suaempresa.com.br). Trocar o servidor, a porta ou o usuário pede a
+        senha de novo.
       </p>
       <Form onSubmit={save.run}>
         <Field
@@ -81,14 +83,18 @@ function MailForm({ initial }: { initial: Settings }): ReactNode {
           autoComplete="off"
           required
         />
-        <Field
+        <Select
           label="Porta"
-          type="number"
-          value={String(draft.port)}
-          onChange={(event) => {
-            setDraft({ ...draft, port: Number(event.target.value) });
+          value={String(draft.port) as '25' | '465' | '587' | '2525'}
+          options={[
+            { value: '587', label: '587' },
+            { value: '465', label: '465' },
+            { value: '25', label: '25' },
+            { value: '2525', label: '2525' },
+          ]}
+          onChange={(value) => {
+            setDraft({ ...draft, port: Number(value) });
           }}
-          required
         />
         <Select
           label="Segurança"

@@ -202,8 +202,9 @@ export function toCsv(
       ...fields.map((field) => fieldText(field, item.fields[field.id], item, nameOf)),
     ]);
   }
-  // A BOM so spreadsheet programs read the accents right; CRLF as RFC 4180 asks.
-  return `\uFEFF${lines.map((line) => line.map(cell).join(',')).join('\r\n')}\r\n`;
+  // A BOM so spreadsheet programs read the accents right; `;` between cells and a comma
+  // before the decimals, as spreadsheets in Portuguese expect; CRLF as RFC 4180 asks.
+  return `\uFEFF${lines.map((line) => line.map(cell).join(';')).join('\r\n')}\r\n`;
 }
 
 function fieldText(
@@ -228,19 +229,25 @@ function fieldText(
       return Array.isArray(value) ? `${value.length} arquivo(s)` : '';
     case 'checkbox':
       return value === true ? 'sim' : 'não';
+    case 'number':
+      return typeof value === 'number' ? String(value).replace('.', ',') : '';
     case 'money':
-      return typeof value === 'number' ? (value / 100).toFixed(2) : '';
+      return typeof value === 'number' ? (value / 100).toFixed(2).replace('.', ',') : '';
     default:
       return Array.isArray(value) ? value.join(', ') : String(value);
   }
 }
 
 /**
- * One cell. Quoted when it has to be; and a value that a spreadsheet would take as a formula
- * (starting with =, +, -, @, a tab or a line break) is kept as text with a leading apostrophe,
- * so opening the file never runs anything someone typed into an item.
+ * One cell, always between quotes: a spreadsheet in Portuguese splits on `;` and reads
+ * quotes only at the start of a cell, so a value with `;` inside could otherwise open a new
+ * cell in the middle of it (D98). A value that a spreadsheet would take as a formula
+ * (starting with =, +, -, @, a tab or a line break) is kept as text with a leading
+ * apostrophe, so opening the file never runs anything someone typed into an item. A plain
+ * number stays a number.
  */
 export function cell(value: string): string {
-  const safe = /^[=+\-@\t\r\n]/.test(value) ? `'${value}` : value;
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  const number = /^-?\d+(,\d+)?$/.test(value);
+  const safe = !number && /^[=+\-@\t\r\n]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
 }

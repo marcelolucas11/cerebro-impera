@@ -262,17 +262,14 @@ export async function pushSettings(tx: Tx, vault: Vault): Promise<PushSettings> 
 
 export async function subscribe(
   tx: Tx,
-  actor: Actor,
   subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
 ): Promise<void> {
   if (!isPushEndpoint(subscription.endpoint)) throw badRequest('not_a_push_service');
-  // The same browser subscribing again replaces what it had.
-  await run(tx, sql`DELETE FROM app.push_subscriptions WHERE endpoint = ${subscription.endpoint}`);
+  // For this session's device; the browser subscribing again replaces what it had (D98).
   await run(
     tx,
-    sql`INSERT INTO app.push_subscriptions (user_id, endpoint, p256dh, auth)
-        VALUES (${actor.userId}, ${subscription.endpoint}, ${subscription.keys.p256dh},
-                ${subscription.keys.auth})`,
+    sql`SELECT app.push_subscribe(${subscription.endpoint}, ${subscription.keys.p256dh},
+                                  ${subscription.keys.auth})`,
   );
 }
 

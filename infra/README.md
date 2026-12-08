@@ -173,8 +173,9 @@ Donos ligaram o envio e há um relatório novo.
   chave da instância, que ele não vê).
 - A API não chama mais essas funções. Uma API tomada não lê por elas os avisos e os relatórios das
   outras pessoas (D96).
-- É o único serviço que sai para os serviços de push (Google, Mozilla, Apple, Microsoft) e para o
-  servidor de e-mail, por uma rede só dele.
+- Sai para os serviços de push (Google, Mozilla, Apple, Microsoft) e para o servidor de e-mail
+  por uma rede só dele, e fica numa rede só com o banco: não alcança a API. O e-mail de teste,
+  pedido na tela, sai da API.
 - Se ele parar, nada se perde: o que não saiu sai quando ele voltar (avisos de até uma hora,
   relatório de até uma semana).
 
@@ -188,8 +189,8 @@ Os dados vão direto do ClickUp para o Cérebro e não passam por nenhum outro c
 - Entra pela mesma API da página: tudo o que cria passa pelas mesmas regras, fica no histórico e
   na auditoria em nome desse Dono.
 - Na primeira vez, o aparelho da importação precisa ser aprovado na página **Aparelhos**.
-- Guarda no volume `import` só os ids do que trouxe e o cookie do aparelho. Por isso pode rodar de
-  novo: traz só o que faltou, sem duplicar nada.
+- Guarda no volume `import` os ids do que trouxe e o cookie do aparelho. Por isso pode rodar de
+  novo: traz só o que faltou, sem duplicar nada. Os relatórios de cada passo também ficam lá.
 - Não monta a configuração nem os anexos e não alcança o banco. Sai para o ClickUp por uma rede só
   dela.
 

@@ -13,6 +13,7 @@ import {
   type FieldPlan,
   type ValueContext,
 } from '../src/importer/plan.js';
+import { printable, Report } from '../src/importer/run.js';
 
 /*
  * How ClickUp's shapes become the Cérebro's (D97), decided before anything is
@@ -325,5 +326,17 @@ describe('items', () => {
     );
     expect(commentBody(null, null, 'y'.repeat(20_000), SP).length).toBeLessThanOrEqual(10_000);
     expect(day('não', SP)).toBeNull();
+  });
+});
+
+describe('what is shown and kept of names from ClickUp', () => {
+  it('has no control characters that could move or hide what the terminal shows', () => {
+    const report = new Report();
+    report.line('Lista "\u001b[2J\u001b[31mapagou\u0007" e ‮oculto');
+    report.warn('aviso\r\ncom quebra');
+    // Control characters are exactly what this looks for.
+    // eslint-disable-next-line no-control-regex
+    expect(report.text()).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f‪-‮]/);
+    expect(printable('normal, com acentuação')).toBe('normal, com acentuação');
   });
 });
