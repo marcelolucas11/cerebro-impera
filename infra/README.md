@@ -178,6 +178,50 @@ Donos ligaram o envio e há um relatório novo.
 - Se ele parar, nada se perde: o que não saiu sai quando ele voltar (avisos de até uma hora,
   relatório de até uma semana).
 
+## Importar do ClickUp
+
+Opcional, no perfil `import`, para quem vem do ClickUp. Roda à mão, no servidor, um espaço por vez.
+Os dados vão direto do ClickUp para o Cérebro e não passam por nenhum outro computador.
+
+- Pede na hora o token pessoal do ClickUp (começa com `pk_`), que não aparece nem fica guardado.
+  Pede também o e-mail, a senha e o código de um Dono do Cérebro.
+- Entra pela mesma API da página: tudo o que cria passa pelas mesmas regras, fica no histórico e
+  na auditoria em nome desse Dono.
+- Na primeira vez, o aparelho da importação precisa ser aprovado na página **Aparelhos**.
+- Guarda no volume `import` só os ids do que trouxe e o cookie do aparelho. Por isso pode rodar de
+  novo: traz só o que faltou, sem duplicar nada.
+- Não monta a configuração nem os anexos e não alcança o banco. Sai para o ClickUp por uma rede só
+  dela.
+
+```sh
+cd infra
+# Os espaços que o token vê, com o número de cada um:
+docker compose --profile import run --rm import spaces
+# 1. A estrutura: espaço, pastas, listas, etapas e campos. Primeiro só simulando:
+docker compose --profile import run --rm import structure 901234 --dry-run
+docker compose --profile import run --rm import structure 901234
+# 2. No Cérebro, dê às pessoas acesso às listas novas (para receberem os itens).
+# 3. Os itens: valores, responsáveis, checklist, comentários e anexos.
+docker compose --profile import run --rm import items 901234 --dry-run
+docker compose --profile import run --rm import items 901234
+# 4. Lado a lado: tarefas no ClickUp e itens no Cérebro, lista por lista.
+docker compose --profile import run --rm import check 901234
+```
+
+Cada passo mostra um relatório e o guarda no volume `import`, com tudo o que ficou de fora e por quê.
+O que vira o quê:
+
+- Status viram etapas, com a cor e o tipo.
+- Tags viram o campo "Etiquetas".
+- Prioridade, início e prazo são datas no fuso `TZ` do `.env`.
+- Subtarefas ficam num nível só: uma subtarefa de subtarefa fica debaixo da tarefa de cima.
+- Cada comentário começa com quem escreveu e quando, no ClickUp.
+- Anexos guardados no ClickUp são baixados e verificados como qualquer envio. Os que ficam em
+  outro lugar (Google Drive, por exemplo) viram um comentário com o link.
+- Responsáveis e campos de pessoa são ligados pelo e-mail: crie as pessoas no Cérebro antes.
+- Campos sem equivalente (votos, botões, progresso automático) ficam de fora e aparecem no
+  relatório.
+
 ## Formulários públicos
 
 Opcionais, no perfil `forms`. Cada lista pode ter formulários que qualquer pessoa com o endereço

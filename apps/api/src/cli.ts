@@ -17,6 +17,7 @@ import { purgeTrash } from './modules/structure.js';
 import { notifyDue } from './modules/notifications.js';
 import { join } from 'node:path';
 import { serveForms } from './forms/main.js';
+import { runImport } from './importer/main.js';
 import { serveSender } from './sender/main.js';
 import {
   assertOwnConfiguration,
@@ -157,11 +158,15 @@ const commands: Record<string, () => void | Promise<void>> = {
   forms: serveForms,
   // Notices on the phone and the weekly report by e-mail: no port, only sends (D96).
   sender: serveSender,
+  // Brings a ClickUp space over, run by the maintainer on the server (D97).
+  'import-clickup': () => runImport(process.argv.slice(3)),
 };
 
 const command = commands[process.argv[2] ?? ''];
 if (!command) {
-  process.stderr.write('usage: cerebro-api <init-secrets | migrate | serve | forms | sender>\n');
+  process.stderr.write(
+    'usage: cerebro-api <init-secrets | migrate | serve | forms | sender | import-clickup>\n',
+  );
   process.exit(2);
 }
 try {

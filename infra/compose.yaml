@@ -1,5 +1,5 @@
 # Uma instalação do Cérebro: PostgreSQL, API e os envios (e, se ligados, antivírus,
-# atualizador, backup e formulários públicos).
+# atualizador, backup, formulários públicos e a importação do ClickUp).
 #
 # Nada neste arquivo é segredo. A chave da instância e as senhas do banco são
 # geradas no primeiro start, dentro do volume "config", e nunca saem dele. Cada serviço
@@ -185,6 +185,7 @@ services:
       - edge
       - scan
       - updates
+      - import
 
   # Os envios: avisos no celular (a cada meio minuto) e o relatório semanal por e-mail. Não
   # publica porta nenhuma. Monta só a pasta "sender" da configuração: a senha de um papel do
@@ -291,6 +292,44 @@ services:
     depends_on:
       init:
         condition: service_completed_successfully
+
+  # Opcional: a importação do ClickUp (--profile import), rodada à mão pelo mantenedor, um espaço
+  # por vez (docs/INSTALL.md, "Trazer do ClickUp"). Entra no Cérebro pela API, como um Dono,
+  # com a senha e o código digitados na hora, de um aparelho que alguém aprovou; o token do
+  # ClickUp também é digitado e não fica guardado. Não monta a configuração nem os anexos e não
+  # alcança o banco: guarda só os ids do que trouxe e o cookie do aparelho.
+  import:
+    image: ${CEREBRO_IMAGE:-cerebro-api:local}
+    profiles: [import]
+    entrypoint: [node, dist/cli.js, import-clickup]
+    command: [spaces]
+    restart: 'no'
+    stdin_open: true
+    tty: true
+    environment:
+      CEREBRO_ENV: production
+      CEREBRO_PUBLIC_ORIGIN: ${CEREBRO_PUBLIC_ORIGIN:?defina CEREBRO_PUBLIC_ORIGIN, por exemplo https://cerebro.exemplo.com}
+      CEREBRO_IMPORT_API: http://api:3000
+      CEREBRO_IMPORT_DIR: /opt/cerebro/import
+      # O fuso dos prazos e das datas que vêm do ClickUp.
+      TZ: ${TZ:-UTC}
+    volumes:
+      - import:/opt/cerebro/import
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 64
+    networks:
+      - import
+      - import-out
+    depends_on:
+      api:
+        condition: service_healthy
 
   # Opcional: as cópias (--profile backup). Todo dia, na hora de CEREBRO_BACKUP_HOUR (03h por
   # padrão, no fuso TZ), copia banco, anexos e configuração para o repositório do restic em
@@ -403,6 +442,11 @@ networks:
   backup-out: {}
   # A saída dos envios para os serviços de push e o servidor de e-mail, só deles.
   sender-out: {}
+  # Só a API e a importação do ClickUp; sem rota para fora.
+  import:
+    internal: true
+  # A saída da importação para o ClickUp, só dela.
+  import-out: {}
   # Só a API e o atualizador; sem rota para fora.
   updates:
     internal: true
@@ -423,3 +467,5 @@ volumes:
   backup-status: {}
   backup-repo: {}
   backup-work: {}
+  # O que a importação do ClickUp lembra entre uma vez e outra: só ids e o cookie do aparelho.
+  import: {}

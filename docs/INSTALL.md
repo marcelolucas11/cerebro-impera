@@ -191,6 +191,8 @@ alerta.
   "Atualizar pelo aplicativo".
 - **Antivírus dos anexos:** enquanto `CEREBRO_ANTIVIRUS` estiver vazio, enviar anexos fica
   desligado. Veja `infra/README.md`, seção "Anexos e antivírus".
+- **Trazer do ClickUp:** veja `infra/README.md`, seção "Importar do ClickUp". Roda no servidor,
+  um espaço por vez, e nada passa por outro computador.
 
 ## 9. Conferir no fim
 

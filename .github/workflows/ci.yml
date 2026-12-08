@@ -273,6 +273,12 @@ jobs:
           test "$(docker compose exec -T postgres psql --username postgres --dbname cerebro --tuples-only --no-align --command "SELECT has_table_privilege('cerebro_sender', 'app.notifications', 'SELECT') OR has_table_privilege('cerebro_sender', 'app.users', 'SELECT') OR has_function_privilege('cerebro_app', 'app.take_pushes(integer)', 'EXECUTE') OR has_function_privilege('cerebro_app', 'app.take_report_mail()', 'EXECUTE')")" = "f"
           set +x
 
+          echo "a importação do ClickUp não vê a configuração, não alcança o banco e recusa um comando errado"
+          test -z "$(docker compose --profile import run --rm --no-deps -T --entrypoint ls import -A /opt/cerebro/config)"
+          test "$(docker compose --profile import run --rm --no-deps -T --entrypoint id import -u)" != "0"
+          docker compose --profile import run --rm --no-deps -T --entrypoint node import --eval "require('node:net').connect(5432, 'postgres').on('connect', () => process.exit(1)).on('error', () => process.exit(0))"
+          if docker compose --profile import run --rm --no-deps -T import qualquer-coisa 2> /dev/null; then exit 1; fi
+
           echo "o banco não está publicado para fora da rede interna"
           if docker compose port postgres 5432 2> /dev/null | grep --quiet .; then exit 1; fi
 
