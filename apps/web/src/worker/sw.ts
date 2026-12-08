@@ -16,12 +16,35 @@ interface FetchEvent extends ExtendableEvent {
   readonly request: Request;
   respondWith(response: Promise<Response>): void;
 }
+interface PushEvent extends ExtendableEvent {
+  readonly data: { json(): unknown } | null;
+}
+interface NotificationEvent extends ExtendableEvent {
+  readonly notification: { close(): void; data: unknown };
+}
+interface WindowClient {
+  readonly url: string;
+  focus(): Promise<WindowClient>;
+  navigate(url: string): Promise<WindowClient | null>;
+}
 interface WorkerScope {
   readonly location: { origin: string };
   skipWaiting(): Promise<void>;
-  readonly clients: { claim(): Promise<void> };
+  readonly clients: {
+    claim(): Promise<void>;
+    matchAll(options: { type: 'window' }): Promise<WindowClient[]>;
+    openWindow(url: string): Promise<WindowClient | null>;
+  };
+  readonly registration: {
+    showNotification(
+      title: string,
+      options: { body: string; data: unknown; tag?: string },
+    ): Promise<void>;
+  };
   addEventListener(type: 'install' | 'activate', listener: (event: ExtendableEvent) => void): void;
   addEventListener(type: 'fetch', listener: (event: FetchEvent) => void): void;
+  addEventListener(type: 'push', listener: (event: PushEvent) => void): void;
+  addEventListener(type: 'notificationclick', listener: (event: NotificationEvent) => void): void;
 }
 
 const worker = self as unknown as WorkerScope;
@@ -80,4 +103,31 @@ worker.addEventListener('fetch', (event) => {
       ),
     );
   }
+});
+
+/*
+ * Notices on the phone (D93). The server seals each one for this browser; here it is only
+ * shown. Tapping it opens the notices page of this installation, never another address.
+ */
+worker.addEventListener('push', (event) => {
+  const message = event.data?.json() as { title?: unknown; body?: unknown } | undefined;
+  const title = typeof message?.title === 'string' ? message.title : 'Novo aviso';
+  const body = typeof message?.body === 'string' ? message.body : '';
+  event.waitUntil(worker.registration.showNotification(title, { body, data: '/avisos' }));
+});
+
+worker.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL('/avisos', worker.location.origin).href;
+  event.waitUntil(
+    worker.clients.matchAll({ type: 'window' }).then(async (windows) => {
+      const open = windows.find((client) => client.url.startsWith(worker.location.origin));
+      if (open) {
+        await open.focus();
+        await open.navigate(target);
+        return;
+      }
+      await worker.clients.openWindow(target);
+    }),
+  );
 });

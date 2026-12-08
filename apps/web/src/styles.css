@@ -3153,3 +3153,19 @@ audio.file-preview {
     color: #000;
   }
 }
+
+/* A group of choices with a heading of its own, inside a panel. */
+fieldset.checks {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1.25rem 0 0.75rem;
+  padding: 0;
+  border: 0;
+}
+
+fieldset.checks legend {
+  margin-bottom: 0.5rem;
+  padding: 0;
+  font-size: var(--menor);
+  font-weight: 700;
+}

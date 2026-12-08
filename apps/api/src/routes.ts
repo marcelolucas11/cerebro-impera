@@ -87,6 +87,7 @@ import * as home from './modules/home.js';
 import * as checklist from './modules/checklist.js';
 import * as comments from './modules/comments.js';
 import * as notifications from './modules/notifications.js';
+import * as push from './modules/push.js';
 import * as exportsModule from './modules/exports.js';
 import {
   LIVE_HEARTBEAT_MS,
@@ -97,6 +98,16 @@ import {
 } from './live.js';
 import * as stages from './modules/stages.js';
 import * as structure from './modules/structure.js';
+
+/** What a browser hands over when it subscribes to notices (D93). */
+const pushSubscriptionSchema = z.strictObject({
+  endpoint: z.url({ protocol: /^https$/ }).max(1024),
+  expirationTime: z.number().nullable().optional(),
+  keys: z.strictObject({
+    p256dh: z.string().regex(/^[A-Za-z0-9_-]{87}$/),
+    auth: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+  }),
+});
 
 function paramId(request: FastifyRequest): string {
   return parse(idSchema, (request.params as { id?: unknown }).id);
@@ -228,6 +239,31 @@ export function registerRoutes(app: FastifyInstance, deps: Deps): void {
     // request's own transaction has ended.
     const actor = await signedIn(request, (_tx, who) => Promise.resolve(who));
     return auth.changePassword(deps, request, actor, body);
+  });
+  // ---- Notices on the phone (Web Push, D93) ---------------------------------------
+  app.get('/api/me/push', (request) =>
+    signedIn(request, (tx) => push.pushSettings(tx, deps.vault)),
+  );
+  app.post('/api/me/push/subscriptions', async (request) => {
+    const body = parse(pushSubscriptionSchema, request.body);
+    await signedIn(request, (tx, actor) => push.subscribe(tx, actor, body));
+    return { ok: true };
+  });
+  app.delete('/api/me/push/subscriptions', async (request) => {
+    const body = parse(
+      z.strictObject({ endpoint: pushSubscriptionSchema.shape.endpoint }),
+      request.body,
+    );
+    await signedIn(request, (tx) => push.unsubscribe(tx, body.endpoint));
+    return { ok: true };
+  });
+  app.put('/api/me/push/kinds', async (request) => {
+    const body = parse(
+      z.strictObject({ kinds: z.array(z.enum(push.PUSH_KINDS)).max(push.PUSH_KINDS.length) }),
+      request.body,
+    );
+    await signedIn(request, (tx, actor) => push.setPushKinds(tx, actor, [...new Set(body.kinds)]));
+    return { ok: true };
   });
   app.get('/api/me/sessions', (request) => signedIn(request, (tx) => people.mySessions(tx)));
   app.delete('/api/me/sessions/:id', async (request) => {

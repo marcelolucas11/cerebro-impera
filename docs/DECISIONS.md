@@ -1584,6 +1584,26 @@ decide o próprio pedido, e cada pessoa só vê os próprios pedidos (os Donos v
 um Dono quando configurado. Vem ligado: é o mais seguro, e uma equipe de 3 a 20 pessoas exporta
 pouco. **Rever com o mantenedor** se a aprovação atrapalhar o dia a dia.
 
+## D93 — Avisos no celular (Web Push)
+
+**Decisão.** Em "Minha conta › Avisos no celular", cada pessoa liga os avisos por aparelho (até 10)
+e escolhe quais tipos quer (todos, até escolher): item passado para ela, menção, comentário, vence
+hoje, atrasado, regra. Os mesmos avisos da página "Avisos" saem para o celular em até meio
+minuto, uma vez cada, só os da última hora, só para quem ainda vê o item e tem a conta ativa. O
+texto vai cifrado para aquele navegador (RFC 8291): o serviço de push leva e não lê. Item de lista
+sensível chega sem o título ("Abra o aplicativo para ver"), e tocar no aviso abre a página
+"Avisos" da instalação, nunca outro endereço.
+
+A instalação assina cada envio (VAPID, RFC 8292) com uma chave tirada da chave da instância: não há
+segredo novo para guardar. O servidor só chama os serviços de push dos navegadores (Google,
+Mozilla, Apple, Microsoft), por HTTPS e na porta padrão: um endereço digitado por alguém nunca faz
+o servidor chamá-lo. Endereço que o serviço diz que acabou (404, 410) ou que falha cinco vezes
+seguidas é esquecido. Sem dependência nova: a cifra e a assinatura usam o `node:crypto`.
+
+**Por quê.** O plano pede push no celular para quem instalou o PWA. A escolha de quais avisos fica
+com cada pessoa (era a pergunta do D51). No iPhone e no iPad, só com o aplicativo na Tela de
+Início e iOS 16.4 ou mais novo (ponto de atenção 6).
+
 ## Adiado, com motivo
 
 | Item                                                  | Situação                                                                                                     |
@@ -1591,7 +1611,7 @@ pouco. **Rever com o mantenedor** se a aprovação atrapalhar o dia a dia.
 | Passkeys / WebAuthn                                   | Opcional no plano; entra junto com a interface (precisa do navegador).                                       |
 | CAPTCHA após falhas                                   | O bloqueio progressivo por conta e por endereço já existe; o CAPTCHA entra com a interface.                  |
 | Restrição de login por país                           | Opcional; depende de base de geolocalização, a decidir na fase de implantação.                               |
-| Alertas por e-mail e push                             | Os alertas já existem e são listados para os Donos; o push entra com o PWA (Fase 7, D51).                    |
+| Alertas de segurança por e-mail e push                | Os alertas já existem e são listados para os Donos; os avisos de trabalho já vão por push (D93).             |
 | Checagem de senha vazada                              | Opcional; a política atual recusa senhas curtas, comuns ou com dados da pessoa.                              |
 | Pré-visualização de PDF                               | O leitor de PDF do navegador não roda sob `sandbox`; por ora PDF só baixa (ver `docs/design/anexos.md`).     |
 | Campos por espaço ou pasta                            | Ver D23: campos por lista com cópia que preserva a origem cobrem o uso; herança fica para depois.            |

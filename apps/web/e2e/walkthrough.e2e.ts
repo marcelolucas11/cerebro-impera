@@ -1840,6 +1840,26 @@ test('stages come from a ready-made set, another list or a saved file, and leave
   await owner.getByRole('button', { name: 'Fechar edição das etapas' }).click();
 });
 
+test('each person chooses which notices reach the phone', async () => {
+  await owner.getByRole('link', { name: 'Olívia Dona' }).click();
+  await heading(owner, 'Minha conta');
+  const notices = owner.getByRole('region', { name: 'Avisos no celular' });
+  await expect(
+    notices.getByRole('button', { name: 'Receber avisos neste aparelho' }),
+  ).toBeVisible();
+  await expect(notices.getByLabel('Comentários nos meus itens')).toBeChecked();
+  await notices.getByLabel('Comentários nos meus itens').uncheck();
+  await notices.getByRole('button', { name: 'Salvar quais avisos' }).click();
+  await expect(notices.getByText('Salvo.')).toBeVisible();
+  await shot(owner, 'avisos-no-celular');
+  await owner.reload();
+  await expect(
+    owner
+      .getByRole('region', { name: 'Avisos no celular' })
+      .getByLabel('Comentários nos meus itens'),
+  ).not.toBeChecked();
+});
+
 test('the owner changes her own password, and sees where she is signed in', async () => {
   await owner.getByRole('link', { name: 'Olívia Dona' }).click();
   await heading(owner, 'Minha conta');

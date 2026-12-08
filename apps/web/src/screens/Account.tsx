@@ -6,6 +6,7 @@ import { describeError } from '../messages.js';
 import { keepsOffline, setKeepsOffline } from '../offline/store.js';
 import { CodeField } from '../ui/Authenticator.js';
 import { Button, Field, Form, Notice, useAction } from '../ui/kit.js';
+import { PushSettings } from './PushSettings.js';
 import { PasswordField, passwordIsAcceptable } from '../ui/PasswordField.js';
 
 /** What a person manages about their own access: the password and where they are signed in. */
@@ -15,6 +16,7 @@ export function Account({ me }: { me: Me['user'] }): ReactNode {
       <h1>Minha conta</h1>
       <p className="lead">Você entra como {me.email}.</p>
       <ChangePassword me={me} />
+      <PushSettings />
       <MySessions />
       <ThisDevice />
     </>
