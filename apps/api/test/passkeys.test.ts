@@ -15,6 +15,7 @@ import {
   type Person,
   type TestEnv,
 } from './support/env.js';
+import { attempt, connectAs } from './support/scenario.js';
 
 /*
  * Passkeys as a second factor at the sign-in (D92): added with a recent code,
@@ -238,5 +239,94 @@ describe('removing a passkey, and resetting access', () => {
       bruno.id,
     ]);
     expect(kept.rowCount).toBe(0);
+  });
+});
+
+describe('the login service, if it were taken over (D98)', () => {
+  const KEY = Buffer.alloc(77, 1);
+  const credential = (n: number) => `credencial-forjada-${String(n).padStart(4, '0')}`;
+
+  it('cannot put a passkey on anyone’s account, nor change or remove one', async () => {
+    const auth = await connectAs(env, 'cerebro_auth');
+    try {
+      // The owner has a key, signed in a while ago: no code shown recently.
+      await signIn(env, owner);
+      await addKey(owner, 'Notebook');
+      await expireStepUp(env, owner);
+      const theirs = await env.admin.query<{ id: string }>(
+        'SELECT id FROM auth.passkeys WHERE user_id = $1',
+        [owner.id],
+      );
+      const id = theirs.rows[0]?.id ?? '';
+      await auth.query('BEGIN');
+      try {
+        expect(
+          await attempt(
+            auth,
+            `INSERT INTO auth.passkeys (id, user_id, public_key, name) VALUES ($1, $2, $3, 'x')`,
+            [credential(1), owner.id, KEY],
+          ),
+        ).toMatchObject({ ok: false, code: 'CB001' });
+        expect(
+          await attempt(auth, 'UPDATE auth.passkeys SET public_key = $2 WHERE id = $1', [id, KEY]),
+        ).toMatchObject({ ok: false, code: 'CB001' });
+        expect(
+          await attempt(
+            auth,
+            'UPDATE auth.passkeys SET counter = 0 WHERE id = $1 AND counter > 0',
+            [id],
+          ),
+        ).toMatchObject({ ok: true });
+        expect(await attempt(auth, 'DELETE FROM auth.passkeys WHERE id = $1', [id])).toMatchObject({
+          ok: false,
+          code: 'CB001',
+        });
+        // A challenge for his session, made up: refused without a recent code.
+        const session = await env.admin.query<{ id: string }>(
+          'SELECT id FROM auth.sessions WHERE user_id = $1 AND revoked_at IS NULL LIMIT 1',
+          [owner.id],
+        );
+        expect(
+          await attempt(
+            auth,
+            `INSERT INTO auth.passkey_registrations (session_id, challenge, expires_at)
+             VALUES ($1, $2, now() + interval '1 minute')
+             ON CONFLICT (session_id) DO UPDATE SET challenge = EXCLUDED.challenge,
+               expires_at = EXCLUDED.expires_at, consumed_at = NULL`,
+            [session.rows[0]?.id, 'a'.repeat(43)],
+          ),
+        ).toMatchObject({ ok: false, code: 'CB001' });
+      } finally {
+        await auth.query('ROLLBACK');
+      }
+    } finally {
+      await auth.end();
+    }
+  });
+
+  it('moves a counter only forward', async () => {
+    const auth = await connectAs(env, 'cerebro_auth');
+    try {
+      await env.admin.query('UPDATE auth.passkeys SET counter = 5 WHERE user_id = $1', [owner.id]);
+      await auth.query('BEGIN');
+      try {
+        expect(
+          await attempt(auth, 'UPDATE auth.passkeys SET counter = 4 WHERE user_id = $1', [
+            owner.id,
+          ]),
+        ).toMatchObject({ ok: false, code: 'CB001' });
+        expect(
+          await attempt(
+            auth,
+            'UPDATE auth.passkeys SET counter = 6, last_used_at = now() WHERE user_id = $1',
+            [owner.id],
+          ),
+        ).toMatchObject({ ok: true });
+      } finally {
+        await auth.query('ROLLBACK');
+      }
+    } finally {
+      await auth.end();
+    }
   });
 });

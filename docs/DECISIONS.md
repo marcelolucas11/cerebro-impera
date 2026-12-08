@@ -1577,6 +1577,7 @@ gera um alerta). Tudo vai para o registro: pedido, aprovação, recusa e cada pl
 A planilha traz o que a pessoa vê da lista (até 500 itens, como a tela), com os nomes que ela pode
 ver. Segredo nunca sai: a coluna diz só "guardado". Um valor que a planilha tomaria por fórmula
 (começa com `=`, `+`, `-`, `@`, tab ou quebra de linha) sai como texto, com um apóstrofo na frente.
+As células vão entre aspas e separadas por `;` (D98).
 O banco confere tudo de novo (0052): ninguém escreve um pedido ou uma decisão à mão, um Dono não
 decide o próprio pedido, e cada pessoa só vê os próprios pedidos (os Donos veem todos).
 
@@ -1596,8 +1597,10 @@ tentativa; cada prova vale uma vez. O bloqueio progressivo continua igual por ci
 **Por quê.** É o CAPTCHA que o plano pedia, sem serviço de fora (nenhum dado sai da instalação),
 sem imagem para decifrar e sem nada a fazer para a pessoa: a página resolve sozinha, com um aviso
 de "um instante". Para quem tenta senhas aos milhares, cada tentativa passa a custar um segundo de
-processamento. Os formulários públicos continuam com o carimbo de tempo e o limite por endereço
-(D71): a página deles não roda script.
+processamento no navegador. Em código feito para isso, 17 bits custam milissegundos: a prova
+atrapalha um robô simples e não segura um atacante preparado. Quem segura é o bloqueio progressivo
+por conta e por endereço (D98). Os formulários públicos continuam com o carimbo de tempo e o limite
+por endereço (D71): a página deles não roda script.
 
 ## D92 — Chaves de acesso (passkeys) no lugar do código, na entrada
 
@@ -1688,8 +1691,7 @@ dele e devolvê-lo à fila se o envio falhar. O papel da API deixou de poder cha
 A senha desse papel fica numa pasta da configuração que só ele monta, `sender/`, junto com as duas
 chaves que ele usa: a das chaves VAPID e a da senha do servidor de e-mail, ambas derivadas da chave
 da instância na hora de criar os segredos. Ele não vê a chave da instância, que também abre as
-sementes do segundo fator e os campos secretos. É o único serviço que sai para os serviços de push
-e para o servidor de e-mail, por uma rede só dele.
+sementes do segundo fator e os campos secretos. Ele manda o relatório e os avisos para fora por uma rede só dele, numa rede com o banco e sem a API (D98). O e-mail de teste, pedido na tela por um Dono com código recente, sai da API.
 
 As outras rotinas sem identidade ficam com a API: os lembretes de prazo, as regras de data, a
 lixeira, o relatório em si e o histórico das regras devolvem só contagens e fazem o que o horário
@@ -1726,9 +1728,10 @@ servidores de arquivos do ClickUp; um anexo guardado em outro lugar (Google Driv
 vira um comentário com o link. O serviço não monta a configuração nem os anexos e não alcança o
 banco. Sai para o ClickUp por uma rede só dele.
 
-O que ele lembra entre uma vez e outra, no volume `import`, são só os ids do que trouxe e o cookie
+O que ele lembra entre uma vez e outra, no volume `import`, são os ids do que trouxe e o cookie
 do aparelho, gravados depois de cada objeto. Por isso uma importação interrompida continua de onde
-parou e rodar de novo não duplica nada.
+parou e rodar de novo não duplica nada. No mesmo volume ficam os relatórios de cada passo, com os
+nomes de listas e campos e os e-mails de quem não tem conta: ficam no servidor, como o banco.
 
 O que vira o quê:
 
@@ -1748,6 +1751,50 @@ daria datas e autores originais, mas pularia as regras que só a API aplica e ex
 administrador do banco. O custo de entrar pela API é aceito: a data e o autor originais ficam no
 texto dos comentários, e os itens têm a data da importação. Sem dependência nova. Nunca rodou com
 dados reais: só com um ClickUp de mentira nos testes.
+
+## D98 — Terceira revisão independente: o que mudou com ela
+
+**Decisão.** Um revisor que não escreveu o código leu tudo o que entrou do D79 ao D97. Nada
+crítico ou alto. Corrigido:
+
+- **Chaves de acesso no banco (0058).** O serviço de entrada não põe mais uma chave em nenhuma
+  conta por conta própria. Uma chave nova entra só logo depois de a sessão da própria pessoa,
+  com o código mostrado há pouco, usar o desafio que pediu. Depois disso, a chave só tem o
+  contador mudado, e só para a frente. Ela sai com um código recente ou quando um convite ou
+  redefinição é usado.
+- **A senha do servidor de e-mail fica com o servidor para o qual foi dada.**
+  - Trocar o servidor, a porta ou a conta sem digitar a senha de novo apaga a senha guardada.
+  - A senha é cifrada para aquele servidor e aquela conta: aberta para outro, falha.
+  - Trocar o servidor gera um alerta para os Donos.
+- **O servidor de e-mail precisa ser um de fora.**
+  - Só com nome (nunca endereço), sem nomes desta rede (`postgres`, `.local`, `.internal`…), nas
+    portas 25, 465, 587 ou 2525. O banco tem a mesma regra.
+  - Na hora de enviar, o nome é resolvido uma vez e recusado se apontar para dentro (loopback,
+    rede privada, link-local). A conexão vai para o endereço conferido, com o nome só para o
+    certificado.
+- **Os avisos no celular acabam com a sessão do aparelho.**
+  - Cada inscrição fica presa ao aparelho da sessão que a ligou.
+  - Sair, ter as sessões encerradas por alguém, redefinir o acesso ou o aparelho deixar de ser
+    aprovado apaga a inscrição. A página também cancela a inscrição do navegador ao sair.
+  - Quem liga os avisos num navegador que já teve outra pessoa fica com a inscrição: só esse
+    navegador e o serviço de push conhecem o endereço dela.
+  - As inscrições anteriores a esta mudança foram apagadas: ligar de novo é um clique.
+- **Planilha.**
+  - `;` entre as células e vírgula antes das decimais, como a planilha em português espera.
+  - Toda célula entre aspas, para um `;` no meio de um título não abrir outra célula começando
+    por `=`.
+  - Número puro sai sem o apóstrofo.
+- **Envios fora do alcance da API.** O serviço de envios ficou numa rede só com o banco: não
+  alcança a API nem finge ser o proxy na frente dela.
+- **Importação.** O que vem do ClickUp é limpo de caracteres de controle antes de aparecer no
+  terminal e de ir para o relatório.
+
+Corrigido também no texto: a prova de trabalho (D91) só encarece o navegador, a importação guarda
+relatórios com nomes (D97) e o e-mail de teste sai da API (D96). Aceito: o domínio de exemplo dos
+documentos não é reservado, mas é só exemplo, e ninguém instala sem pôr o próprio.
+
+**Por quê.** É a revisão independente que o plano pede a cada fase de segurança, desta vez só do
+que mudou desde a anterior. Os achados ficam fora do repositório até serem corrigidos.
 
 ## Adiado, com motivo
 

@@ -271,6 +271,8 @@ jobs:
           test "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$(docker compose ps --quiet sender)")" = "0"
           if docker inspect --format '{{range $name, $net := .NetworkSettings.Networks}}{{$name}} {{end}}' "$(docker compose ps --quiet sender)" | grep --quiet "_edge "; then exit 1; fi
           test "$(docker compose exec -T postgres psql --username postgres --dbname cerebro --tuples-only --no-align --command "SELECT has_table_privilege('cerebro_sender', 'app.notifications', 'SELECT') OR has_table_privilege('cerebro_sender', 'app.users', 'SELECT') OR has_function_privilege('cerebro_app', 'app.take_pushes(integer)', 'EXECUTE') OR has_function_privilege('cerebro_app', 'app.take_report_mail()', 'EXECUTE')")" = "f"
+          # Not even the API is within its reach: only the database.
+          docker compose exec -T sender node --eval "require('node:net').connect(3000, 'api').on('connect', () => process.exit(1)).on('error', () => process.exit(0))"
           set +x
 
           echo "a importação do ClickUp não vê a configuração, não alcança o banco e recusa um comando errado"

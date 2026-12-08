@@ -25,6 +25,7 @@ import { Updates } from './Updates.js';
 import { Search, SearchBox } from './Search.js';
 import { Security } from './Security.js';
 import { Spaces } from './Spaces.js';
+import { stopPushHere } from '../push.js';
 
 /** The frame around every screen a signed-in person sees. */
 export function Shell({ onSignedOut }: { onSignedOut: (notice?: string) => void }): ReactNode {
@@ -50,6 +51,7 @@ export function Shell({ onSignedOut }: { onSignedOut: (notice?: string) => void 
   const signOut = useAction(
     useCallback(async () => {
       // What this device kept goes first, even if the server cannot be reached to sign out.
+      await stopPushHere();
       await forget();
       tellOtherTabs();
       await api.signOut();
