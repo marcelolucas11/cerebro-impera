@@ -1639,6 +1639,28 @@ seguidas é esquecido. Sem dependência nova: a cifra e a assinatura usam o `nod
 com cada pessoa (era a pergunta do D51). No iPhone e no iPad, só com o aplicativo na Tela de
 Início e iOS 16.4 ou mais novo (ponto de atenção 6).
 
+## D95 — O relatório semanal por e-mail
+
+**Decisão.** Em "Relatórios", os Donos configuram o servidor de e-mail da empresa (SMTP, com TLS
+direto ou STARTTLS, TLS 1.2 ou mais novo) e até 5 endereços que também recebem (um gerente fora
+do aplicativo, por exemplo), com o código recente. Toda segunda-feira, depois que o relatório da
+semana é feito, ele vai uma vez para os Donos ativos e para esses endereços; se o servidor falhar,
+tenta de novo na rodada seguinte, por até uma semana. O e-mail traz os números por lista e por
+pessoa **só das listas que não são sensíveis**, e o endereço do relatório completo no aplicativo.
+
+A senha do servidor é cifrada com a chave da instância antes de ir para o banco, e nunca volta
+para a página nem é lida pelo serviço da API fora do envio; ninguém muda essa configuração direto
+no banco. Pôr um endereço novo na lista gera um alerta para os Donos (é quem passa a receber os
+números da empresa). Botão "Enviar um teste para mim". Sem servidor configurado, o relatório
+continua só dentro do aplicativo.
+
+Dependência nova: `nodemailer` 10.6.3 (a biblioteca de e-mail mais usada no Node, sem dependências
+próprias) e os tipos dela. Escrever SMTP com STARTTLS e autenticação à mão seria código de rede
+novo sem necessidade.
+
+**Por quê.** O plano pede o relatório periódico para os Donos, com a opção de mandar ao gerente
+(era a pergunta do D60). Relatório mensal fica para quando fizer falta.
+
 ## Adiado, com motivo
 
 | Item                                                  | Situação                                                                                                     |

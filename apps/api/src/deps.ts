@@ -2,6 +2,7 @@ import type { Updater } from './updates/client.js';
 import type { Config } from './config.js';
 import type { PasswordHasher } from './crypto/password.js';
 import type { Vault } from './crypto/vault.js';
+import type { Mailer } from './modules/mail.js';
 import type { Pools } from './db.js';
 import type { Scanner } from './files/scanner.js';
 import type { FileStore } from './files/store.js';
@@ -20,4 +21,6 @@ export interface Deps {
   scanner: Scanner | null;
   /** The updater, or null when this installation has none. */
   updater: Updater | null;
+  /** Sends e-mail; the real mail server unless a test puts another in (D95). */
+  mailer?: Mailer | undefined;
 }

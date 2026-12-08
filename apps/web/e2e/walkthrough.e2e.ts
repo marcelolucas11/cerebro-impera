@@ -1369,6 +1369,23 @@ test('the weekly report counts each list and each person, against the week befor
   await shot(owner, 'relatorio-semanal-celular');
   await owner.setViewportSize({ width: 1280, height: 900 });
 
+  // Owners can send it by e-mail through the company's mail server, to a manager too.
+  const mail = owner.getByRole('region', { name: 'Relatório por e-mail' });
+  await mail.getByLabel('Servidor de e-mail (SMTP)').fill('smtp.exemplo.test');
+  await mail.getByLabel('Usuário').fill('relatorios@exemplo.test');
+  await mail.getByLabel('Senha', { exact: true }).fill('senha-do-servidor-de-email');
+  await mail.getByLabel('Remetente').fill('relatorios@exemplo.test');
+  await mail.getByLabel(/^Também recebem/).fill('gerente@fora.exemplo.test');
+  await mail.getByLabel('Enviar o relatório semanal por e-mail').check();
+  await mail.getByRole('button', { name: 'Salvar' }).click();
+  // Who gets the company's numbers is a critical choice: the code is asked again.
+  const confirmMail = owner.getByRole('dialog');
+  await confirmMail.getByLabel('Código de 6 dígitos').fill(await authenticatorCode(ownerKey));
+  await confirmMail.getByRole('button', { name: 'Confirmar', exact: true }).click();
+  await expect(mail.getByText('Salvo.')).toBeVisible();
+  await expect(mail.getByText('Já guardada, cifrada.', { exact: false })).toBeVisible();
+  await shot(owner, 'relatorio-por-email');
+
   // Without the capability there is no report to open.
   await expect(ana.getByRole('link', { name: 'Relatórios' })).toHaveCount(0);
   await sql(

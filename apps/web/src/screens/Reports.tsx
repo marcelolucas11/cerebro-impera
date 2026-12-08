@@ -7,6 +7,7 @@ import { change, TOTAL_NAMES, weekLabel } from '../reports.js';
 import { Link, listPath } from '../router.js';
 import { useGuard } from '../stepup.js';
 import { Button, Notice, Select, useAction } from '../ui/kit.js';
+import { MailSettings } from './MailSettings.js';
 
 /*
  * The weekly report: what came in, what was finished, what is open and what is
@@ -49,6 +50,7 @@ export function Reports({ isOwner }: { isOwner: boolean }): ReactNode {
           <WeekReport id={current.id} />
         </>
       )}
+      {isOwner ? <MailSettings /> : null}
     </div>
   );
 }
