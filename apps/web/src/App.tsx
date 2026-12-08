@@ -17,7 +17,7 @@ type Stage =
   | { name: 'setup' }
   | { name: 'invite'; token: string }
   | { name: 'sign-in'; notice?: string | undefined }
-  | { name: 'second-factor' }
+  | { name: 'second-factor'; passkey: boolean }
   | { name: 'enroll' }
   | { name: 'device-pending' }
   | { name: 'app' };
@@ -117,8 +117,8 @@ export function App(): ReactNode {
       setStage(result.status === 'authenticated' ? { name: 'app' } : { name: 'device-pending' });
     });
   }, []);
-  const afterPassword = useCallback((next: 'totp' | 'enroll_totp') => {
-    setStage(next === 'totp' ? { name: 'second-factor' } : { name: 'enroll' });
+  const afterPassword = useCallback((next: 'totp' | 'enroll_totp', passkey: boolean) => {
+    setStage(next === 'totp' ? { name: 'second-factor', passkey } : { name: 'enroll' });
   }, []);
   const afterInvite = useCallback(() => {
     window.history.replaceState(null, '', '/');
@@ -154,7 +154,12 @@ export function App(): ReactNode {
       );
     case 'second-factor':
       return (
-        <SecondFactor instanceName={instanceName} onResult={afterFactors} onRestart={toSignIn} />
+        <SecondFactor
+          instanceName={instanceName}
+          passkey={stage.passkey}
+          onResult={afterFactors}
+          onRestart={toSignIn}
+        />
       );
     case 'enroll':
       return <Enroll instanceName={instanceName} onResult={afterFactors} onRestart={toSignIn} />;

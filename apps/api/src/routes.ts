@@ -19,6 +19,7 @@ import {
   itemHistoryQuerySchema,
   listFieldsQuerySchema,
   loginSchema,
+  passkeyNewSchema,
   moveItemSchema,
   reorderFieldsSchema,
   reorderStagesSchema,
@@ -64,7 +65,7 @@ import { PREVIEWABLE } from './files/sniff.js';
 import { PART_SIZE } from './files/store.js';
 import { clearCookie, SESSION_COOKIE } from './http/cookies.js';
 import { badRequest, conflict } from './http/errors.js';
-import { parse } from './http/request.js';
+import { clientIp, parse } from './http/request.js';
 import * as attachments from './modules/attachments.js';
 import * as auth from './modules/auth.js';
 import * as fields from './modules/fields.js';
@@ -87,6 +88,7 @@ import * as home from './modules/home.js';
 import * as checklist from './modules/checklist.js';
 import * as comments from './modules/comments.js';
 import * as notifications from './modules/notifications.js';
+import * as passkeys from './modules/passkeys.js';
 import * as exportsModule from './modules/exports.js';
 import {
   LIVE_HEARTBEAT_MS,
@@ -177,6 +179,7 @@ export function registerRoutes(app: FastifyInstance, deps: Deps): void {
   app.post('/api/auth/login', (request, reply) =>
     auth.login(deps, request, reply, parse(loginSchema, request.body)),
   );
+  app.post('/api/auth/login/passkey', (request) => auth.passkeySignInOptions(deps, request));
   app.post('/api/auth/login/verify', (request, reply) =>
     auth.verifySecondFactor(deps, request, reply, parse(secondFactorSchema, request.body)),
   );
@@ -228,6 +231,29 @@ export function registerRoutes(app: FastifyInstance, deps: Deps): void {
     // request's own transaction has ended.
     const actor = await signedIn(request, (_tx, who) => Promise.resolve(who));
     return auth.changePassword(deps, request, actor, body);
+  });
+  // Passkeys, kept by the login service: read and written after the request's transaction.
+  app.get('/api/me/passkeys', async (request) => {
+    const actor = await signedIn(request, (_tx, who) => Promise.resolve(who));
+    return passkeys.listPasskeys(deps.pools.auth, actor);
+  });
+  app.post('/api/me/passkeys/options', async (request) => {
+    const actor = await signedIn(request, (_tx, who) => Promise.resolve(who));
+    return passkeys.registrationOptions(deps, actor);
+  });
+  app.post('/api/me/passkeys', async (request) => {
+    const body = parse(passkeyNewSchema, request.body);
+    const actor = await signedIn(request, (_tx, who) => Promise.resolve(who));
+    return passkeys.addPasskey(deps, actor, clientIp(request), body.name, body.response);
+  });
+  app.delete('/api/me/passkeys/:id', async (request) => {
+    const id = parse(
+      z.string().regex(/^[A-Za-z0-9_-]{16,1400}$/),
+      (request.params as { id?: unknown }).id,
+    );
+    const actor = await signedIn(request, (_tx, who) => Promise.resolve(who));
+    await passkeys.removePasskey(deps, actor, clientIp(request), id);
+    return { ok: true };
   });
   app.get('/api/me/sessions', (request) => signedIn(request, (tx) => people.mySessions(tx)));
   app.delete('/api/me/sessions/:id', async (request) => {

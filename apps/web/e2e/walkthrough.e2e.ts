@@ -2335,6 +2335,37 @@ test("the owner gives the app the company's color and logo, seen from the sign-i
   );
 });
 
+test('a passkey stands in for the code at the sign-in, after the password', async () => {
+  // A passkey kept by the browser, as a phone or a security key would.
+  const cdp = await owner.context().newCDPSession(owner);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+    },
+  });
+  await sql('UPDATE auth.sessions SET step_up_at = now() WHERE revoked_at IS NULL');
+  await owner.getByRole('link', { name: 'Olívia Dona' }).click();
+  await heading(owner, 'Minha conta');
+  const keys = owner.getByRole('region', { name: 'Chaves de acesso' });
+  await keys.getByLabel('Nome da chave').fill('Notebook');
+  await keys.getByRole('button', { name: 'Criar chave de acesso' }).click();
+  await expect(keys.getByRole('button', { name: 'Remover a chave Notebook' })).toBeVisible();
+  await shot(owner, 'chaves-de-acesso');
+
+  await owner.getByRole('button', { name: 'Sair' }).click();
+  await signIn(owner, 'olivia@exemplo.test', `${PASSWORD}-nova`);
+  await heading(owner, 'Confirme que é você');
+  await shot(owner, 'entrar-com-chave');
+  await owner.getByRole('button', { name: 'Entrar com a chave de acesso' }).click();
+  await heading(owner, 'Seus espaços');
+  await cdp.detach();
+});
+
 test('signing out takes everything the device kept, the key included', async () => {
   const kept = (): Promise<boolean> =>
     owner.evaluate(async () =>

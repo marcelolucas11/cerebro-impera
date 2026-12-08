@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { api, type SignInResult } from '../api.js';
+import { answerWithPasskey, passkeysSupported } from '../passkey.js';
 import { keepsOffline, setKeepsOffline } from '../offline/store.js';
 import { CodeField } from '../ui/Authenticator.js';
 import { AuthLayout, SIGN_IN_GATES } from '../ui/AuthLayout.js';
@@ -12,7 +13,7 @@ export function SignIn({
 }: {
   instanceName: string;
   notice?: string | undefined;
-  onPassword: (next: 'totp' | 'enroll_totp') => void;
+  onPassword: (next: 'totp' | 'enroll_totp', passkey: boolean) => void;
 }): ReactNode {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -21,8 +22,8 @@ export function SignIn({
   const submit = useAction(
     useCallback(async () => {
       await setKeepsOffline(!shared);
-      const { next } = await api.signIn({ email, password });
-      onPassword(next);
+      const { next, passkey } = await api.signIn({ email, password });
+      onPassword(next, passkey === true);
     }, [email, password, shared, onPassword]),
   );
   return (
@@ -79,13 +80,23 @@ export function SignIn({
 
 export function SecondFactor({
   instanceName,
+  passkey,
   onResult,
   onRestart,
 }: {
   instanceName: string;
+  /** The person has a passkey that may stand in for the code (D92). */
+  passkey: boolean;
   onResult: (result: SignInResult) => void;
   onRestart: () => void;
 }): ReactNode {
+  const withPasskey = useAction(
+    useCallback(async () => {
+      const answer = await answerWithPasskey(await api.passkeySignInOptions());
+      if (answer === null) return;
+      onResult(await api.verify({ passkey: answer }));
+    }, [onResult]),
+  );
   const [mode, setMode] = useState<'code' | 'recovery'>('code');
   const [code, setCode] = useState('');
   const [recoveryCode, setRecoveryCode] = useState('');
@@ -103,6 +114,15 @@ export function SecondFactor({
       gates={SIGN_IN_GATES}
       current={1}
     >
+      {passkey && passkeysSupported() ? (
+        <div className="actions">
+          <Button busy={withPasskey.busy} onClick={withPasskey.run}>
+            Entrar com a chave de acesso
+          </Button>
+          {withPasskey.error ? <Notice tone="error">{withPasskey.error}</Notice> : null}
+          <p className="field-note">Ou digite o código do autenticador:</p>
+        </div>
+      ) : null}
       <Form onSubmit={submit.run}>
         {mode === 'code' ? (
           <CodeField

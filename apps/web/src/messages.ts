@@ -32,6 +32,10 @@ function wait(seconds: number): string {
 const BY_CODE: Record<string, string> = {
   network: 'Não foi possível falar com o servidor. Confira sua conexão e tente de novo.',
   invalid_credentials: 'E-mail ou senha incorretos.',
+  passkey_refused:
+    'A chave de acesso não foi aceita. Tente de novo ou use o código do autenticador.',
+  passkey_expired: 'Demorou demais para criar a chave. Tente de novo.',
+  too_many_passkeys: 'Você já tem 10 chaves de acesso. Remova uma antes de criar outra.',
   authenticator_missing:
     'Este acesso ainda não tem um aplicativo autenticador ligado. Peça a um Dono ou ADM um novo link de acesso: o autenticador é ligado logo depois de usá-lo.',
   invalid_code:

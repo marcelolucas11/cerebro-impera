@@ -1584,11 +1584,30 @@ decide o próprio pedido, e cada pessoa só vê os próprios pedidos (os Donos v
 um Dono quando configurado. Vem ligado: é o mais seguro, e uma equipe de 3 a 20 pessoas exporta
 pouco. **Rever com o mantenedor** se a aprovação atrapalhar o dia a dia.
 
+## D92 — Chaves de acesso (passkeys) no lugar do código, na entrada
+
+**Decisão.** Em "Minha conta", cada pessoa pode criar chaves de acesso (no celular, no computador
+ou numa chave física), até 10, com o código do autenticador recente para criar e para remover. Na
+entrada, depois da senha certa, quem tem uma chave pode usá-la no lugar do código. A senha
+continua sendo pedida antes, e o autenticador continua valendo: é o caminho de volta se a chave se
+perder. O desafio de cada entrada é do servidor, fica guardado com a própria entrada e serve uma
+vez, mesmo se a resposta for recusada; a resposta precisa vir do endereço da instalação, de uma
+chave da própria pessoa, com o contador avançando (uma chave copiada é recusada). Uma resposta
+recusada conta como código errado no bloqueio progressivo. Redefinir o acesso da pessoa apaga as
+chaves dela. O código recente pedido nas ações críticas continua sendo o do autenticador.
+
+Dependência nova: `@simplewebauthn/server` 14.1.0 (publicada em 06/11/2026), a biblioteca mais
+usada para conferir WebAuthn no servidor, com as dependências dela (`@peculiar/*`,
+`@levischuck/tiny-cbor`, `@hexagon/base64`). Conferir as assinaturas e o formato CBOR à mão seria
+código de segurança novo sem necessidade. No navegador, nenhuma: a API nativa basta.
+
+**Por quê.** O plano pede o autenticador com passkey opcional. Com a chave, a entrada fica mais
+rápida no celular e não depende de digitar o código.
+
 ## Adiado, com motivo
 
 | Item                                                  | Situação                                                                                                     |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Passkeys / WebAuthn                                   | Opcional no plano; entra junto com a interface (precisa do navegador).                                       |
 | CAPTCHA após falhas                                   | O bloqueio progressivo por conta e por endereço já existe; o CAPTCHA entra com a interface.                  |
 | Restrição de login por país                           | Opcional; depende de base de geolocalização, a decidir na fase de implantação.                               |
 | Alertas por e-mail e push                             | Os alertas já existem e são listados para os Donos; o push entra com o PWA (Fase 7, D51).                    |
