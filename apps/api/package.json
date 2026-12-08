@@ -13,7 +13,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "dev": "tsx watch src/cli.ts serve",
-    "cli": "tsx src/cli.ts"
+    "cli": "tsx src/cli.ts",
+    "load": "vitest run --config vitest.load.config.ts"
   },
   "dependencies": {
     "@cerebro/shared": "workspace:*",
@@ -32,6 +33,6 @@
     "@types/pg": "^8.0.0",
     "tsx": "^4.0.0",
     "typescript": "~6.0.0",
-    "vitest": "^5.0.0"
+    "vitest": "^5.1.2"
   }
 }
