@@ -5,7 +5,10 @@ import { describeDevice, formatWhen } from '../labels.js';
 import { describeError } from '../messages.js';
 import { keepsOffline, setKeepsOffline } from '../offline/store.js';
 import { CodeField } from '../ui/Authenticator.js';
+import { makePasskey, passkeysSupported } from '../passkey.js';
+import { useGuard } from '../stepup.js';
 import { Button, Field, Form, Notice, useAction } from '../ui/kit.js';
+import { PushSettings } from './PushSettings.js';
 import { PasswordField, passwordIsAcceptable } from '../ui/PasswordField.js';
 
 /** What a person manages about their own access: the password and where they are signed in. */
@@ -15,6 +18,8 @@ export function Account({ me }: { me: Me['user'] }): ReactNode {
       <h1>Minha conta</h1>
       <p className="lead">Você entra como {me.email}.</p>
       <ChangePassword me={me} />
+      <Passkeys />
+      <PushSettings />
       <MySessions />
       <ThisDevice />
     </>
@@ -108,6 +113,86 @@ function MySessions(): ReactNode {
           <SessionRow key={session.id} session={session} />
         ))}
       </ul>
+    </section>
+  );
+}
+
+/**
+ * Passkeys (D92): on the phone, the computer or a security key, they stand in for the
+ * authenticator code at the sign-in. The password is still asked first, and the
+ * authenticator stays as the way back in.
+ */
+function Passkeys(): ReactNode {
+  const queryClient = useQueryClient();
+  const guard = useGuard();
+  const keys = useQuery({ queryKey: ['passkeys'], queryFn: api.passkeys });
+  const [name, setName] = useState('');
+  const add = useAction(
+    useCallback(async () => {
+      const made = await guard(async () => makePasskey(await api.passkeyOptions()));
+      if (made === null) return;
+      await api.addPasskey(name.trim(), made);
+      setName('');
+      await queryClient.invalidateQueries({ queryKey: ['passkeys'] });
+    }, [guard, name, queryClient]),
+  );
+  const remove = useAction(
+    useCallback(
+      async (id: string) => {
+        await guard(() => api.removePasskey(id));
+        await queryClient.invalidateQueries({ queryKey: ['passkeys'] });
+      },
+      [guard, queryClient],
+    ),
+  );
+  if (!passkeysSupported()) return null;
+  return (
+    <section className="panel" aria-label="Chaves de acesso">
+      <h2>Chaves de acesso</h2>
+      <p className="field-note">
+        Uma chave de acesso (passkey) no celular, no computador ou numa chave física substitui o
+        código do autenticador na entrada. A senha continua sendo pedida antes.
+      </p>
+      {keys.isError ? <Notice tone="error">{describeError(keys.error)}</Notice> : null}
+      <ul className="rows">
+        {(keys.data ?? []).map((key) => (
+          <li key={key.id}>
+            <span>
+              {key.name}
+              <span className="row-detail">
+                Criada em {formatWhen(key.createdAt)}
+                {key.lastUsedAt === null ? '' : `; último uso em ${formatWhen(key.lastUsedAt)}`}
+              </span>
+            </span>
+            <Button
+              variant="quiet"
+              busy={remove.busy}
+              onClick={() => {
+                remove.run(key.id);
+              }}
+            >
+              Remover<span className="visually-hidden"> a chave {key.name}</span>
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <Form onSubmit={add.run}>
+        <Field
+          label="Nome da chave"
+          hint="Para reconhecer depois, como “Celular” ou “Notebook do escritório”."
+          value={name}
+          maxLength={60}
+          onChange={(event) => {
+            setName(event.target.value);
+          }}
+        />
+        {(add.error ?? remove.error) ? (
+          <Notice tone="error">{add.error ?? remove.error}</Notice>
+        ) : null}
+        <Button type="submit" busy={add.busy} disabled={name.trim() === ''}>
+          Criar chave de acesso
+        </Button>
+      </Form>
     </section>
   );
 }

@@ -19,6 +19,7 @@ import {
   itemHistoryQuerySchema,
   listFieldsQuerySchema,
   loginSchema,
+  passkeyNewSchema,
   moveItemSchema,
   reorderFieldsSchema,
   reorderStagesSchema,
@@ -87,6 +88,8 @@ import * as home from './modules/home.js';
 import * as checklist from './modules/checklist.js';
 import * as comments from './modules/comments.js';
 import * as notifications from './modules/notifications.js';
+import * as push from './modules/push.js';
+import * as passkeys from './modules/passkeys.js';
 import * as exportsModule from './modules/exports.js';
 import * as proof from './modules/proof.js';
 import {
@@ -98,6 +101,16 @@ import {
 } from './live.js';
 import * as stages from './modules/stages.js';
 import * as structure from './modules/structure.js';
+
+/** What a browser hands over when it subscribes to notices (D93). */
+const pushSubscriptionSchema = z.strictObject({
+  endpoint: z.url({ protocol: /^https$/ }).max(1024),
+  expirationTime: z.number().nullable().optional(),
+  keys: z.strictObject({
+    p256dh: z.string().regex(/^[A-Za-z0-9_-]{87}$/),
+    auth: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+  }),
+});
 
 function paramId(request: FastifyRequest): string {
   return parse(idSchema, (request.params as { id?: unknown }).id);
@@ -183,6 +196,7 @@ export function registerRoutes(app: FastifyInstance, deps: Deps): void {
   app.post('/api/auth/login', (request, reply) =>
     auth.login(deps, request, reply, parse(loginSchema, request.body)),
   );
+  app.post('/api/auth/login/passkey', (request) => auth.passkeySignInOptions(deps, request));
   app.post('/api/auth/login/verify', (request, reply) =>
     auth.verifySecondFactor(deps, request, reply, parse(secondFactorSchema, request.body)),
   );
@@ -234,6 +248,54 @@ export function registerRoutes(app: FastifyInstance, deps: Deps): void {
     // request's own transaction has ended.
     const actor = await signedIn(request, (_tx, who) => Promise.resolve(who));
     return auth.changePassword(deps, request, actor, body);
+  });
+  // ---- Notices on the phone (Web Push, D93) ---------------------------------------
+  app.get('/api/me/push', (request) =>
+    signedIn(request, (tx) => push.pushSettings(tx, deps.vault)),
+  );
+  app.post('/api/me/push/subscriptions', async (request) => {
+    const body = parse(pushSubscriptionSchema, request.body);
+    await signedIn(request, (tx, actor) => push.subscribe(tx, actor, body));
+    return { ok: true };
+  });
+  app.delete('/api/me/push/subscriptions', async (request) => {
+    const body = parse(
+      z.strictObject({ endpoint: pushSubscriptionSchema.shape.endpoint }),
+      request.body,
+    );
+    await signedIn(request, (tx) => push.unsubscribe(tx, body.endpoint));
+    return { ok: true };
+  });
+  app.put('/api/me/push/kinds', async (request) => {
+    const body = parse(
+      z.strictObject({ kinds: z.array(z.enum(push.PUSH_KINDS)).max(push.PUSH_KINDS.length) }),
+      request.body,
+    );
+    await signedIn(request, (tx, actor) => push.setPushKinds(tx, actor, [...new Set(body.kinds)]));
+    return { ok: true };
+  });
+  // Passkeys, kept by the login service: read and written after the request's transaction.
+  app.get('/api/me/passkeys', async (request) => {
+    const actor = await signedIn(request, (_tx, who) => Promise.resolve(who));
+    return passkeys.listPasskeys(deps.pools.auth, actor);
+  });
+  app.post('/api/me/passkeys/options', async (request) => {
+    const actor = await signedIn(request, (_tx, who) => Promise.resolve(who));
+    return passkeys.registrationOptions(deps, actor);
+  });
+  app.post('/api/me/passkeys', async (request) => {
+    const body = parse(passkeyNewSchema, request.body);
+    const actor = await signedIn(request, (_tx, who) => Promise.resolve(who));
+    return passkeys.addPasskey(deps, actor, clientIp(request), body.name, body.response);
+  });
+  app.delete('/api/me/passkeys/:id', async (request) => {
+    const id = parse(
+      z.string().regex(/^[A-Za-z0-9_-]{16,1400}$/),
+      (request.params as { id?: unknown }).id,
+    );
+    const actor = await signedIn(request, (_tx, who) => Promise.resolve(who));
+    await passkeys.removePasskey(deps, actor, clientIp(request), id);
+    return { ok: true };
   });
   app.get('/api/me/sessions', (request) => signedIn(request, (tx) => people.mySessions(tx)));
   app.delete('/api/me/sessions/:id', async (request) => {

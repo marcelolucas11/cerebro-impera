@@ -60,9 +60,47 @@ export const loginSchema = z.strictObject({
   proof: proofSchema.optional(),
 });
 
+const base64url = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]*$/)
+  .max(8192);
+
+/** A passkey's answer at the sign-in, as the browser gives it (D92). */
+export const passkeyAnswerSchema = z.strictObject({
+  id: base64url.min(16).max(1400),
+  rawId: base64url.min(16).max(1400),
+  type: z.literal('public-key'),
+  response: z.strictObject({
+    clientDataJSON: base64url,
+    authenticatorData: base64url,
+    signature: base64url,
+    userHandle: base64url.optional(),
+  }),
+  clientExtensionResults: z.record(z.string(), z.unknown()),
+  authenticatorAttachment: z.enum(['platform', 'cross-platform']).optional(),
+});
+
+/** A new passkey, as the browser gives it when it is made (D92). */
+export const passkeyNewSchema = z.strictObject({
+  name: z.string().trim().min(1).max(60),
+  response: z.strictObject({
+    id: base64url.min(16).max(1400),
+    rawId: base64url.min(16).max(1400),
+    type: z.literal('public-key'),
+    response: z.strictObject({
+      clientDataJSON: base64url,
+      attestationObject: base64url,
+      transports: z.array(z.string().max(20)).max(8).optional(),
+    }),
+    clientExtensionResults: z.record(z.string(), z.unknown()),
+    authenticatorAttachment: z.enum(['platform', 'cross-platform']).optional(),
+  }),
+});
+
 export const secondFactorSchema = z.union([
   z.strictObject({ code: totpCodeSchema }),
   z.strictObject({ recoveryCode: z.string().trim().min(8).max(40) }),
+  z.strictObject({ passkey: passkeyAnswerSchema }),
 ]);
 
 export const totpConfirmSchema = z.strictObject({ code: totpCodeSchema });
