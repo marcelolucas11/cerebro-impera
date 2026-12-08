@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sendReportMail, type MailMessage, type SmtpOptions } from '../src/modules/mail.js';
+import { startSender } from '../src/sender/main.js';
 import { codeFor, createTestEnv, expireStepUp, type Person, type TestEnv } from './support/env.js';
 import { attempt, bind, buildScenario, connectAs, type Scenario } from './support/scenario.js';
 
@@ -95,7 +96,7 @@ describe('the mail server', () => {
       ).toMatchObject({ ok: false, code: '42501' });
       expect(await attempt(app, 'SELECT * FROM app.take_report_mail()')).toMatchObject({
         ok: false,
-        code: 'CB001',
+        code: '42501',
       });
     } finally {
       await app.query('ROLLBACK');
@@ -161,8 +162,8 @@ describe('the weekly report by e-mail', () => {
     }
   });
   const send = () =>
-    sendReportMail(env.deps.pools.app, {
-      vault: env.deps.vault,
+    sendReportMail(env.sender.pool, {
+      vault: env.sender.vault,
       origin: 'https://cerebro.exemplo.test',
       mailer,
     });
@@ -196,5 +197,55 @@ describe('the weekly report by e-mail', () => {
     ]);
     await env.admin.query('UPDATE app.mail_settings SET weekly_report = false');
     expect(await send()).toBe(0);
+  });
+});
+
+describe('the sender service', () => {
+  const logged: { level: string; message: string }[] = [];
+  const sender = () =>
+    startSender(
+      {
+        pool: env.sender.pool,
+        vault: env.sender.vault,
+        origin: 'https://cerebro.exemplo.test',
+        transport: () => Promise.resolve(201),
+        mailer,
+        now: () => env.clock.now,
+        log: (level, message) => logged.push({ level, message }),
+      },
+      false,
+    );
+  beforeAll(async () => {
+    await env.admin.query('UPDATE app.mail_settings SET weekly_report = true');
+  });
+
+  it('sends the report once even when two rounds overlap, and says so', async () => {
+    await env.admin.query('UPDATE app.weekly_reports SET mailed_at = NULL');
+    sent.length = 0;
+    logged.length = 0;
+    const running = sender();
+    await Promise.all([running.round(), running.round()]);
+    await running.round();
+    expect(sent).toHaveLength(1);
+    expect(logged).toEqual([{ level: 'info', message: 'weekly report e-mailed' }]);
+  });
+
+  it('keeps going when the mail server fails, and tries again on the next round', async () => {
+    await env.admin.query('UPDATE app.weekly_reports SET mailed_at = NULL');
+    sent.length = 0;
+    logged.length = 0;
+    const running = sender();
+    failing = true;
+    await running.round();
+    failing = false;
+    expect(logged).toEqual([
+      {
+        level: 'error',
+        message: 'the weekly report could not be e-mailed; it will be tried again',
+      },
+    ]);
+    await running.round();
+    expect(sent).toHaveLength(1);
+    running.stop();
   });
 });

@@ -13,12 +13,11 @@ import { purgeAttachments, resumeScans } from './modules/attachments.js';
 import { automationsDue, purgeAutomationRuns } from './modules/automations.js';
 import { checkBackups } from './modules/backups.js';
 import { makeWeeklyReport } from './modules/reports.js';
-import { httpTransport, sendPushes } from './modules/push.js';
-import { sendReportMail, smtpMailer } from './modules/mail.js';
 import { purgeTrash } from './modules/structure.js';
 import { notifyDue } from './modules/notifications.js';
 import { join } from 'node:path';
 import { serveForms } from './forms/main.js';
+import { serveSender } from './sender/main.js';
 import {
   assertOwnConfiguration,
   FORMS_DIR,
@@ -26,6 +25,8 @@ import {
   readAdminPassword,
   readFormsSecrets,
   readSecrets,
+  readSenderSecrets,
+  SENDER_DIR,
 } from './secrets.js';
 
 function say(message: string): void {
@@ -60,6 +61,7 @@ async function commandMigrate(): Promise<void> {
       app: secrets.db.appPassword,
       auth: secrets.db.authPassword,
       forms: readFormsSecrets(join(configDir(), FORMS_DIR)).dbPassword,
+      sender: readSenderSecrets(join(configDir(), SENDER_DIR)).dbPassword,
     },
     log: say,
   });
@@ -111,19 +113,7 @@ async function commandServe(): Promise<void> {
         // Monday's first run writes the report of the week that ended.
         const report = await inTransaction(pools.app, makeWeeklyReport);
         if (report > 0) app.log.info('weekly report made');
-        // And it goes by e-mail, when the owners set a mail server for it (D95).
-        const mailed = await sendReportMail(pools.app, {
-          vault: deps.vault,
-          origin: config.publicOrigin,
-          mailer: smtpMailer,
-        }).catch((error: unknown) => {
-          app.log.error(
-            { err: error },
-            'the weekly report could not be e-mailed; it will be tried again',
-          );
-          return 0;
-        });
-        if (mailed > 0) app.log.info('weekly report e-mailed');
+        // The sender e-mails it (D95, D96).
         // Copies that failed or are late warn the owners, once a day per kind.
         const backupAlerts = await inTransaction(pools.app, (db) => checkBackups(db, deps));
         if (backupAlerts > 0) app.log.warn({ backupAlerts }, 'backup alerts raised');
@@ -144,30 +134,10 @@ async function commandServe(): Promise<void> {
   const purgeTimer = setInterval(purge, 60 * 60 * 1000);
   purgeTimer.unref();
 
-  // Notices on the phone go out within half a minute (D93).
-  let pushing = false;
-  const pushNow = (): void => {
-    if (pushing) return;
-    pushing = true;
-    sendPushes(pools.app, {
-      vault: deps.vault,
-      origin: config.publicOrigin,
-      now: Date.now(),
-      transport: httpTransport,
-    })
-      .catch((error: unknown) => {
-        app.log.error({ err: error }, 'notices to phones failed; they will be tried again');
-      })
-      .finally(() => {
-        pushing = false;
-      });
-  };
-  const pushTimer = setInterval(pushNow, 30 * 1000);
-  pushTimer.unref();
+  // Notices on the phone and the report by e-mail go out from the sender (D96).
 
   const shutdown = (): void => {
     clearInterval(purgeTimer);
-    clearInterval(pushTimer);
     void app
       .close()
       .then(() => closePools(pools))
@@ -185,11 +155,13 @@ const commands: Record<string, () => void | Promise<void>> = {
   serve: commandServe,
   // The public forms, on an address of their own: only shows and sends forms.
   forms: serveForms,
+  // Notices on the phone and the weekly report by e-mail: no port, only sends (D96).
+  sender: serveSender,
 };
 
 const command = commands[process.argv[2] ?? ''];
 if (!command) {
-  process.stderr.write('usage: cerebro-api <init-secrets | migrate | serve | forms>\n');
+  process.stderr.write('usage: cerebro-api <init-secrets | migrate | serve | forms | sender>\n');
   process.exit(2);
 }
 try {

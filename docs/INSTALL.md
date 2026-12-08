@@ -217,5 +217,8 @@ alerta.
 - **Nada sobe, e o erro fala do volume ou de `subpath`:** o Docker é anterior ao 26.
 - **`forms` não sobe e diz que a pasta tem mais do que os segredos dele:** o volume foi montado
   inteiro, sem `subpath`. Ele se recusa a rodar assim de propósito.
+- **Os avisos não chegam no celular, ou o relatório não chega por e-mail:** veja se o serviço de
+  envios está de pé (`docker compose --file infra/compose.yaml ps sender`) e o que ele diz
+  (`docker compose --file infra/compose.yaml logs sender`). O que não saiu sai quando ele voltar.
 - **Perdeu o celular do autenticador:** entre com um dos códigos de recuperação. Sem eles, outro
   Dono ou ADM libera um novo acesso na página **Pessoas**.

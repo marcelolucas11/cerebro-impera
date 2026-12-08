@@ -255,6 +255,24 @@ jobs:
           test "$(docker compose exec -T postgres psql --username postgres --dbname cerebro --tuples-only --no-align --command "SELECT has_table_privilege('cerebro_forms', 'app.items', 'SELECT') OR has_table_privilege('cerebro_forms', 'app.users', 'SELECT')")" = "f"
           docker compose --profile forms stop forms
 
+          echo "os envios veem só a própria pasta (sem a chave da instância), não publicam porta e o papel deles não lê tabela"
+          set -x
+          # Saved first: with pipefail, grep stopping early would fail the pipe.
+          for _ in $(seq 1 30); do
+            docker compose logs --no-color sender > sender.log
+            if grep --quiet '"msg":"sender started"' sender.log; then break; fi
+            sleep 2
+          done
+          grep --quiet '"msg":"sender started"' sender.log
+          folder="$(docker compose exec -T sender ls -A /opt/cerebro/sender-config | sort | tr '\n' ' ')"
+          test "${folder}" = "db-password mail-key push-key "
+          test -z "$(docker compose exec -T sender ls -A /opt/cerebro/config)"
+          test "$(docker compose exec -T sender id -u)" != "0"
+          test "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$(docker compose ps --quiet sender)")" = "0"
+          if docker inspect --format '{{range $name, $net := .NetworkSettings.Networks}}{{$name}} {{end}}' "$(docker compose ps --quiet sender)" | grep --quiet "_edge "; then exit 1; fi
+          test "$(docker compose exec -T postgres psql --username postgres --dbname cerebro --tuples-only --no-align --command "SELECT has_table_privilege('cerebro_sender', 'app.notifications', 'SELECT') OR has_table_privilege('cerebro_sender', 'app.users', 'SELECT') OR has_function_privilege('cerebro_app', 'app.take_pushes(integer)', 'EXECUTE') OR has_function_privilege('cerebro_app', 'app.take_report_mail()', 'EXECUTE')")" = "f"
+          set +x
+
           echo "o banco não está publicado para fora da rede interna"
           if docker compose port postgres 5432 2> /dev/null | grep --quiet .; then exit 1; fi
 

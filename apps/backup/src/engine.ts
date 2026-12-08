@@ -354,7 +354,12 @@ export class BackupEngine {
  * The roles the application's database grants to. The throwaway database of the restore test
  * needs all of them: a grant or policy naming one that does not exist stops the restore.
  */
-export const SERVICE_ROLES = ['cerebro_app', 'cerebro_auth', 'cerebro_forms'] as const;
+export const SERVICE_ROLES = [
+  'cerebro_app',
+  'cerebro_auth',
+  'cerebro_forms',
+  'cerebro_sender',
+] as const;
 
 /** The next run at this hour of the day, local time; tomorrow when today's has passed. */
 export function nextRun(now: Date, hour: number): Date {

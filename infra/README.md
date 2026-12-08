@@ -1,7 +1,7 @@
 # Infraestrutura
 
-`compose.yaml` descreve uma instalação: PostgreSQL e API numa rede interna sem rota para fora e,
-se ligados, antivírus, atualizador, backup e formulários públicos.
+`compose.yaml` descreve uma instalação: PostgreSQL, API e o serviço de envios numa rede interna sem
+rota para fora e, se ligados, antivírus, atualizador, backup e formulários públicos.
 
 > Para instalar numa empresa, do zero até o primeiro Dono, siga [`docs/INSTALL.md`](../docs/INSTALL.md).
 > Este arquivo explica cada serviço e o que protege o quê.
@@ -16,12 +16,12 @@ CEREBRO_PUBLIC_ORIGIN=https://cerebro.exemplo.test docker compose --file infra/c
 No primeiro start:
 
 1. `init` gera os segredos da instância no volume `config`, uma pasta por serviço (`api`, `db`,
-   `updater`, `backup`, `forms`, e `setup` para o token de instalação, a única em que a API
+   `updater`, `backup`, `forms`, `sender`, e `setup` para o token de instalação, a única em que a API
    escreve). Não existe senha padrão, e eles nunca são sobrescritos. Uma instalação de antes das
    pastas tem os arquivos mudados de lugar no próximo start.
 2. `postgres` nasce com a senha de administrador lida desse volume.
-3. `migrate` aplica as migrações e define as senhas dos três papéis de serviço (API, entrada e
-   formulários).
+3. `migrate` aplica as migrações e define as senhas dos quatro papéis de serviço (API, entrada,
+   formulários e envios).
 4. `api` sobe e, como ainda não há Dono, grava um token de instalação de uso único em
    `/opt/cerebro/config/setup/setup-token`. Sem esse token ninguém consegue reivindicar a instalação:
 
@@ -161,6 +161,22 @@ docker compose --file infra/compose.yaml --profile backup up --detach
   passo 1).
 - Para conferir uma instalação nova, `CEREBRO_BACKUP_NOW=backup+test` faz uma cópia e o teste logo
   ao subir.
+
+## Envios: avisos no celular e relatório por e-mail
+
+O serviço `sender` sobe sempre, junto com a API. Ele não publica porta nenhuma: a cada meio minuto
+manda os avisos que esperam um celular e, a cada dez minutos, o relatório semanal por e-mail, se os
+Donos ligaram o envio e há um relatório novo.
+
+- Monta só a pasta `sender` da configuração: a senha de um papel do banco que não lê tabela
+  nenhuma, só chama as cinco funções desses envios, e as duas chaves que eles usam (derivadas da
+  chave da instância, que ele não vê).
+- A API não chama mais essas funções. Uma API tomada não lê por elas os avisos e os relatórios das
+  outras pessoas (D96).
+- É o único serviço que sai para os serviços de push (Google, Mozilla, Apple, Microsoft) e para o
+  servidor de e-mail, por uma rede só dele.
+- Se ele parar, nada se perde: o que não saiu sai quando ele voltar (avisos de até uma hora,
+  relatório de até uma semana).
 
 ## Formulários públicos
 
