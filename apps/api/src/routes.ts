@@ -64,7 +64,7 @@ import { PREVIEWABLE } from './files/sniff.js';
 import { PART_SIZE } from './files/store.js';
 import { clearCookie, SESSION_COOKIE } from './http/cookies.js';
 import { badRequest, conflict } from './http/errors.js';
-import { parse } from './http/request.js';
+import { clientIp, parse } from './http/request.js';
 import * as attachments from './modules/attachments.js';
 import * as auth from './modules/auth.js';
 import * as fields from './modules/fields.js';
@@ -88,6 +88,7 @@ import * as checklist from './modules/checklist.js';
 import * as comments from './modules/comments.js';
 import * as notifications from './modules/notifications.js';
 import * as exportsModule from './modules/exports.js';
+import * as proof from './modules/proof.js';
 import {
   LIVE_HEARTBEAT_MS,
   LIVE_OPENS_PER_MINUTE,
@@ -174,6 +175,11 @@ export function registerRoutes(app: FastifyInstance, deps: Deps): void {
   );
 
   // ---- Sign-in ---------------------------------------------------------------
+  // A puzzle for the sign-in, asked after a few wrong passwords (D91). Tied to the address.
+  app.get('/api/auth/proof', (request, reply) => {
+    void reply.header('cache-control', 'no-store');
+    return proof.issuePuzzle(deps.vault, clientIp(request) ?? '', deps.now());
+  });
   app.post('/api/auth/login', (request, reply) =>
     auth.login(deps, request, reply, parse(loginSchema, request.body)),
   );
