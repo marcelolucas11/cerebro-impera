@@ -32,6 +32,9 @@ function wait(seconds: number): string {
 const BY_CODE: Record<string, string> = {
   network: 'Não foi possível falar com o servidor. Confira sua conexão e tente de novo.',
   invalid_credentials: 'E-mail ou senha incorretos.',
+  mail_not_set: 'Configure e salve o servidor de e-mail antes do teste.',
+  mail_failed:
+    'O servidor de e-mail não aceitou. Confira o servidor, a porta, a segurança, o usuário e a senha.',
   push_blocked:
     'Os avisos estão bloqueados neste navegador. Libere nas configurações dele e tente de novo.',
   not_a_push_service: 'Este navegador usa um serviço de avisos que o aplicativo não conhece.',

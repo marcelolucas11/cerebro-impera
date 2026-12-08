@@ -14,6 +14,7 @@ import { automationsDue, purgeAutomationRuns } from './modules/automations.js';
 import { checkBackups } from './modules/backups.js';
 import { makeWeeklyReport } from './modules/reports.js';
 import { httpTransport, sendPushes } from './modules/push.js';
+import { sendReportMail, smtpMailer } from './modules/mail.js';
 import { purgeTrash } from './modules/structure.js';
 import { notifyDue } from './modules/notifications.js';
 import { join } from 'node:path';
@@ -110,6 +111,19 @@ async function commandServe(): Promise<void> {
         // Monday's first run writes the report of the week that ended.
         const report = await inTransaction(pools.app, makeWeeklyReport);
         if (report > 0) app.log.info('weekly report made');
+        // And it goes by e-mail, when the owners set a mail server for it (D95).
+        const mailed = await sendReportMail(pools.app, {
+          vault: deps.vault,
+          origin: config.publicOrigin,
+          mailer: smtpMailer,
+        }).catch((error: unknown) => {
+          app.log.error(
+            { err: error },
+            'the weekly report could not be e-mailed; it will be tried again',
+          );
+          return 0;
+        });
+        if (mailed > 0) app.log.info('weekly report e-mailed');
         // Copies that failed or are late warn the owners, once a day per kind.
         const backupAlerts = await inTransaction(pools.app, (db) => checkBackups(db, deps));
         if (backupAlerts > 0) app.log.warn({ backupAlerts }, 'backup alerts raised');

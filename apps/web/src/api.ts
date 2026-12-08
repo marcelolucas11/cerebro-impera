@@ -664,6 +664,18 @@ export interface PasskeyView {
   lastUsedAt: string | null;
 }
 
+/** The company's mail server for the weekly report (D95); the password never comes back. */
+export interface MailSettings {
+  host: string;
+  port: number;
+  security: 'tls' | 'starttls';
+  username: string;
+  hasPassword: boolean;
+  fromAddress: string;
+  extraRecipients: string[];
+  weeklyReport: boolean;
+}
+
 export const api = {
   setupStatus: () => request<SetupStatus>('GET', '/api/setup/status'),
   setupTotp: (input: { setupToken: string; email: string }) =>
@@ -919,6 +931,10 @@ export const api = {
   unsubscribePush: (endpoint: string) =>
     request<{ ok: true }>('DELETE', '/api/me/push/subscriptions', { endpoint }),
   setPushKinds: (kinds: string[]) => request<{ ok: true }>('PUT', '/api/me/push/kinds', { kinds }),
+  mailSettings: () => request<MailSettings | null>('GET', '/api/settings/mail'),
+  setMailSettings: (settings: Omit<MailSettings, 'hasPassword'> & { password?: string }) =>
+    request<MailSettings | null>('PUT', '/api/settings/mail', settings),
+  testMail: () => request<{ ok: true }>('POST', '/api/settings/mail/test'),
   attachmentUrl: (id: string, options: { inline?: boolean } = {}) =>
     `/api/attachments/${id}/content${options.inline === true ? '?inline=1' : ''}`,
 

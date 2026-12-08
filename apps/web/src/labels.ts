@@ -65,6 +65,7 @@ export const ALERT_NAMES: Record<string, string> = {
   attachment_unscannable: 'Anexo bloqueado: o antivírus não conseguiu ler',
   export_requested: 'Pedido para exportar uma lista',
   export_approval_off: 'Exportar deixou de precisar da aprovação de um Dono',
+  report_recipient_added: 'Alguém de fora passou a receber o relatório por e-mail',
   bulk_delete: 'Vários itens mandados para a lixeira de uma vez',
   trash_volume: 'Muitos itens mandados para a lixeira em pouco tempo',
 };
@@ -72,6 +73,7 @@ export const ALERT_NAMES: Record<string, string> = {
 const ACTION_NAMES: Record<string, string> = {
   'instance.setup_completed': 'Instalação concluída',
   'instance_settings.update': 'Configurações do sistema alteradas',
+  'mail_settings.update': 'Servidor de e-mail do relatório alterado',
   'login.succeeded': 'Entrou',
   'login.failed': 'Tentativa de entrada recusada',
   'session.step_up': 'Confirmou o segundo fator',

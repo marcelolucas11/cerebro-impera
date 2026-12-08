@@ -88,6 +88,7 @@ import * as home from './modules/home.js';
 import * as checklist from './modules/checklist.js';
 import * as comments from './modules/comments.js';
 import * as notifications from './modules/notifications.js';
+import * as mail from './modules/mail.js';
 import * as push from './modules/push.js';
 import * as passkeys from './modules/passkeys.js';
 import * as exportsModule from './modules/exports.js';
@@ -110,6 +111,26 @@ const pushSubscriptionSchema = z.strictObject({
     p256dh: z.string().regex(/^[A-Za-z0-9_-]{87}$/),
     auth: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
   }),
+});
+
+/** The company's mail server, for the weekly report (D95). */
+const mailAddress = z
+  .string()
+  .trim()
+  .max(254)
+  .regex(/^[^@\s]{1,64}@[A-Za-z0-9.-]{1,253}$/);
+const mailSettingsSchema = z.strictObject({
+  host: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9.-]{1,253}$/),
+  port: z.number().int().min(1).max(65535),
+  security: z.enum(['tls', 'starttls']),
+  username: z.string().max(254),
+  password: z.string().max(500).optional(),
+  fromAddress: mailAddress,
+  extraRecipients: z.array(mailAddress).max(5),
+  weeklyReport: z.boolean(),
 });
 
 function paramId(request: FastifyRequest): string {
@@ -295,6 +316,20 @@ export function registerRoutes(app: FastifyInstance, deps: Deps): void {
     );
     const actor = await signedIn(request, (_tx, who) => Promise.resolve(who));
     await passkeys.removePasskey(deps, actor, clientIp(request), id);
+    return { ok: true };
+  });
+  // ---- The weekly report by e-mail (D95) -------------------------------------------
+  app.get('/api/settings/mail', (request) =>
+    signedIn(request, (tx, actor) => mail.mailSettings(tx, actor)),
+  );
+  app.put('/api/settings/mail', (request) => {
+    const body = parse(mailSettingsSchema, request.body);
+    return signedIn(request, (tx, actor) => mail.setMailSettings(tx, actor, deps.vault, body));
+  });
+  app.post('/api/settings/mail/test', async (request) => {
+    await signedIn(request, (tx, actor) =>
+      mail.sendTestMail(tx, actor, deps.vault, deps.mailer ?? mail.smtpMailer),
+    );
     return { ok: true };
   });
   app.get('/api/me/sessions', (request) => signedIn(request, (tx) => people.mySessions(tx)));
