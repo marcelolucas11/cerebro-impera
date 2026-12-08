@@ -40,9 +40,10 @@ WORKDIR /app
 # O código pertence ao root e o processo roda como usuário sem privilégio: mesmo
 # explorando uma falha na API, ninguém consegue alterar o código em execução.
 COPY --from=build /out/ ./
-# Únicos lugares graváveis: os segredos da instância, criados no primeiro start, e os
-# anexos, guardados cifrados.
+# Únicos lugares graváveis: os segredos da instância, criados no primeiro start, os
+# anexos, guardados cifrados, e o que a importação do ClickUp lembra (só ids).
 RUN install --directory --owner node --group node --mode 0700 /opt/cerebro/config /opt/cerebro/files \
+      /opt/cerebro/import \
  # A situação das cópias: escrita pelo serviço de backup (mesmo número de usuário), lida aqui.
  && install --directory --owner node --group node --mode 0755 /opt/cerebro/backup-status
 USER node

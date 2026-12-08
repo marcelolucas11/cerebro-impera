@@ -1702,6 +1702,53 @@ existem, só estas leem o que é de várias pessoas (os avisos de todo mundo, os
 senha do servidor de e-mail). Separadas, uma API tomada não lê por elas o que nenhuma sessão nela
 vê. Sem dependência nova.
 
+## D97 — A importação do ClickUp entra pela API, como um Dono
+
+**Decisão.** A ferramenta de migração (Fase 13) é um comando da imagem da API,
+`import-clickup`, num serviço opcional do compose (`--profile import`) que o mantenedor roda à
+mão no servidor, um espaço por vez:
+
+1. `structure`: espaço, pastas, listas, etapas e campos.
+2. Entre um passo e outro, o mantenedor dá às pessoas acesso às listas novas.
+3. `items`: valores, responsáveis, checklist, comentários e anexos.
+4. `check`: conta lado a lado as tarefas no ClickUp e os itens no Cérebro.
+
+Cada passo tem `--dry-run`, que lê o ClickUp e mostra o relatório sem escrever nada.
+
+Ela não escreve no banco. Entra pela mesma API da página, com o e-mail, a senha e o código de um
+Dono digitados na hora, de um aparelho aprovado como qualquer outro. Assim tudo passa pelas mesmas
+regras (permissões, limites, validação dos valores, antivírus dos anexos) e fica no histórico e na
+auditoria em nome desse Dono. Quem não é Dono é recusado, e a sessão aberta é encerrada.
+
+O token do ClickUp é digitado a cada vez e não fica guardado em lugar nenhum: nem em arquivo, nem
+em variável de ambiente. Ele vai só para `api.clickup.com`. Os anexos são baixados sem ele, só dos
+servidores de arquivos do ClickUp; um anexo guardado em outro lugar (Google Drive, por exemplo)
+vira um comentário com o link. O serviço não monta a configuração nem os anexos e não alcança o
+banco. Sai para o ClickUp por uma rede só dele.
+
+O que ele lembra entre uma vez e outra, no volume `import`, são só os ids do que trouxe e o cookie
+do aparelho, gravados depois de cada objeto. Por isso uma importação interrompida continua de onde
+parou e rodar de novo não duplica nada.
+
+O que vira o quê:
+
+- Status viram etapas, com cor e tipo.
+- Tags viram um campo de etiquetas.
+- Os campos viram o tipo mais próximo: fórmula, local e tarefas ligadas viram texto com o valor do
+  dia; votos, botões e progresso automático ficam de fora.
+- Subtarefas de subtarefas sobem para debaixo da tarefa de cima, porque aqui há um nível só.
+- Cada comentário começa dizendo quem o escreveu e quando, no ClickUp.
+- Pessoas são ligadas pelo e-mail.
+
+Tudo o que não coube aparece no relatório, que fica guardado no volume.
+
+**Por quê.** O plano pede a migração gradual, por espaço, com conferência lado a lado, rodando no
+servidor e sem que os dados passem pelo GitHub ou por outro computador. Escrever direto no banco
+daria datas e autores originais, mas pularia as regras que só a API aplica e exigiria a senha de
+administrador do banco. O custo de entrar pela API é aceito: a data e o autor originais ficam no
+texto dos comentários, e os itens têm a data da importação. Sem dependência nova. Nunca rodou com
+dados reais: só com um ClickUp de mentira nos testes.
+
 ## Adiado, com motivo
 
 | Item                                                  | Situação                                                                                                     |

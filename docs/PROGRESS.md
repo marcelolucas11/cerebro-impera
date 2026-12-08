@@ -5,7 +5,7 @@
 
 ## Onde estamos
 
-**Fase 11 — Blindagem, pronta no código.** Três revisores que não escreveram o código leram o banco, a API com os serviços, e a página com a instalação. Nada crítico ou alto. Já corrigido: concessão que ampliava o próprio acesso, o que o bloqueio da entrada revelava, limites por endereço atrás de proxy, tudo o que o banco agora segura sozinho mesmo que um serviço seja tomado (D72), e a configuração com uma pasta por serviço, para a API não ter a senha de administrador do banco, com o atualizador numa rede só dele (D73), e o aparelho que acompanha o acesso: lista que a pessoa não vê mais sai dele, e um computador compartilhado pode não guardar nada (D74). Na entrada: o autenticador só é ligado logo depois do convite, uma aba aberta não segura mais a sessão, e os envios de anexos reservam o espaço que ainda vão ocupar (D75). No atualizador: a assinatura de uma versão só vale se vier do commit da tag no ramo principal, e a imagem das cópias passa a sair assinada em cada release (D76). Por fim, os itens baixos: antivírus com o mínimo de permissões e rede própria, segredo copiado que some da área de transferência, e-mail de um endereço só e Trusted Types na página (D77). No fechamento, os informativos: duas consultas que respondiam sobre qualquer coisa (D78), arquivo grande demais para o antivírus que ficava esperando para sempre (D79), senha dos papéis do banco que passava em texto num comando (D80) e as imagens de fora fixadas pelo hash (D81). As proteções do repositório no GitHub foram ligadas pelo mantenedor (D82). Uma segunda revisão independente, só do que a fase mudou, achou o que segue, já corrigido: na página, o que fica no aparelho e nas outras abas (D83); no banco, tirar uma regra que abre acesso, alertas, convites, autenticador e envios (D84); no servidor, a lista de imagens da release assinada, a API que recusa mais configuração do que a dela, endereços IPv6 por bloco e redes separadas (D85); e o registro, que passa a aceitar cada entrada só de quem pode dizê-la (D86). Por fim, a API deixou de escrever na própria pasta da configuração: o token de instalação ganhou uma pasta só dele (D87). Depois de comparar o plano fase a fase (05/12), entrou o que faltava: computador compartilhado que não guarda nada (D88), anexo que o antivírus não consegue ler fica bloqueado (D79), marca d'água nas listas sensíveis e nos segredos revelados (D89), exportar lista com o código e a aprovação de um Dono (D90), prova de trabalho depois de falhas na entrada (D91), chaves de acesso (D92), avisos no celular (D93), teste de carga em todo pull request (D94), relatório semanal por e-mail (D95) e os envios num serviço e num papel do banco só deles (D96). A Fase 10 (white label: marca, formulários públicos e `docs/INSTALL.md`) está pronta no código. A Fase 9 (backup e restauração) está pronta no código. A Fase 8 (atualizador pelo GitHub) também está pronta no código. A Fase 7 (PWA e offline) está pronta no código, com o push (D93). A Fase 1 (fundação e segurança) está pronta, com o percurso em
+**Fase 11 — Blindagem, pronta no código.** Três revisores que não escreveram o código leram o banco, a API com os serviços, e a página com a instalação. Nada crítico ou alto. Já corrigido: concessão que ampliava o próprio acesso, o que o bloqueio da entrada revelava, limites por endereço atrás de proxy, tudo o que o banco agora segura sozinho mesmo que um serviço seja tomado (D72), e a configuração com uma pasta por serviço, para a API não ter a senha de administrador do banco, com o atualizador numa rede só dele (D73), e o aparelho que acompanha o acesso: lista que a pessoa não vê mais sai dele, e um computador compartilhado pode não guardar nada (D74). Na entrada: o autenticador só é ligado logo depois do convite, uma aba aberta não segura mais a sessão, e os envios de anexos reservam o espaço que ainda vão ocupar (D75). No atualizador: a assinatura de uma versão só vale se vier do commit da tag no ramo principal, e a imagem das cópias passa a sair assinada em cada release (D76). Por fim, os itens baixos: antivírus com o mínimo de permissões e rede própria, segredo copiado que some da área de transferência, e-mail de um endereço só e Trusted Types na página (D77). No fechamento, os informativos: duas consultas que respondiam sobre qualquer coisa (D78), arquivo grande demais para o antivírus que ficava esperando para sempre (D79), senha dos papéis do banco que passava em texto num comando (D80) e as imagens de fora fixadas pelo hash (D81). As proteções do repositório no GitHub foram ligadas pelo mantenedor (D82). Uma segunda revisão independente, só do que a fase mudou, achou o que segue, já corrigido: na página, o que fica no aparelho e nas outras abas (D83); no banco, tirar uma regra que abre acesso, alertas, convites, autenticador e envios (D84); no servidor, a lista de imagens da release assinada, a API que recusa mais configuração do que a dela, endereços IPv6 por bloco e redes separadas (D85); e o registro, que passa a aceitar cada entrada só de quem pode dizê-la (D86). Por fim, a API deixou de escrever na própria pasta da configuração: o token de instalação ganhou uma pasta só dele (D87). Depois de comparar o plano fase a fase (05/12), entrou o que faltava: computador compartilhado que não guarda nada (D88), anexo que o antivírus não consegue ler fica bloqueado (D79), marca d'água nas listas sensíveis e nos segredos revelados (D89), exportar lista com o código e a aprovação de um Dono (D90), prova de trabalho depois de falhas na entrada (D91), chaves de acesso (D92), avisos no celular (D93), teste de carga em todo pull request (D94), relatório semanal por e-mail (D95) e os envios num serviço e num papel do banco só deles (D96). A ferramenta da migração do ClickUp (Fase 13) está pronta no código e nunca rodou com dados reais (D97). A Fase 10 (white label: marca, formulários públicos e `docs/INSTALL.md`) está pronta no código. A Fase 9 (backup e restauração) está pronta no código. A Fase 8 (atualizador pelo GitHub) também está pronta no código. A Fase 7 (PWA e offline) está pronta no código, com o push (D93). A Fase 1 (fundação e segurança) está pronta, com o percurso em
 navegador real rodando no CI. A Fase 2 (estrutura) está completa no código: etapas, campos
 personalizados (inclusive pessoas, secreto e arquivos), histórico, lixeira, mover entre listas,
 modelos de etapas, delegação, "Minha conta" e anexos; falta o mantenedor revisar e decidir o
@@ -23,22 +23,22 @@ instalável, abre sem conexão, mostra (cifrado no aparelho) o que a pessoa já 
 quando a sessão acaba ou o aparelho é revogado, e aceita mudanças offline conferidas pelo
 servidor, com conflito por campo; e manda avisos no celular, os que cada pessoa escolher (D93).
 
-| Fase                                                              | Situação                             |
-| ----------------------------------------------------------------- | ------------------------------------ |
-| 0. Preparação do repositório (proteções no GitHub)                | quase pronta, ver "Pendências"       |
-| 1. Fundação e segurança                                           | pronta                               |
-| **2. Estrutura (etapas, campos personalizados, anexos, lixeira)** | pronta no código, aguardando revisão |
-| 3. Visões (lista, quadro, calendário, tabela, linha do tempo)     | pronta no código                     |
-| 4. Tarefas e colaboração                                          | pronta no código                     |
-| 5. Automações                                                     | pronta no código                     |
-| 6. Painéis e relatórios                                           | pronta no código                     |
-| 7. PWA e offline                                                  | pronta no código                     |
-| 8. Atualizador assinado                                           | pronto no código; falta a 1ª release |
-| 9. Backup e restauração                                           | pronto no código; Drive no servidor  |
-| 10. White label, assistente visual e formulários                  | pronto no código; nomes no servidor  |
-| **11. Blindagem (revisão independente)**                          | pronta no código (D72 a D96)         |
-| 12. Implantação                                                   | só com autorização do mantenedor     |
-| 13. Migração de dados                                             | só com autorização do mantenedor     |
+| Fase                                                              | Situação                              |
+| ----------------------------------------------------------------- | ------------------------------------- |
+| 0. Preparação do repositório (proteções no GitHub)                | quase pronta, ver "Pendências"        |
+| 1. Fundação e segurança                                           | pronta                                |
+| **2. Estrutura (etapas, campos personalizados, anexos, lixeira)** | pronta no código, aguardando revisão  |
+| 3. Visões (lista, quadro, calendário, tabela, linha do tempo)     | pronta no código                      |
+| 4. Tarefas e colaboração                                          | pronta no código                      |
+| 5. Automações                                                     | pronta no código                      |
+| 6. Painéis e relatórios                                           | pronta no código                      |
+| 7. PWA e offline                                                  | pronta no código                      |
+| 8. Atualizador assinado                                           | pronto no código; falta a 1ª release  |
+| 9. Backup e restauração                                           | pronto no código; Drive no servidor   |
+| 10. White label, assistente visual e formulários                  | pronto no código; nomes no servidor   |
+| **11. Blindagem (revisão independente)**                          | pronta no código (D72 a D96)          |
+| 12. Implantação                                                   | só com autorização do mantenedor      |
+| 13. Migração do ClickUp                                           | ferramenta pronta (D97); só com ordem |
 
 ## Feito na Fase 1
 
@@ -423,9 +423,9 @@ pnpm check
 1. **Primeira release de verdade:** falta o mantenedor aprovar a publicação no ambiente
    `release`, para provar o caminho do atualizador de ponta a ponta (o fluxo assina e o
    aplicativo atualiza por ele).
-2. **Ferramenta de migração do ClickUp (Fase 13):** roda no servidor, com a chave de API que o
-   mantenedor colocar lá; testada só contra um ClickUp de mentira. Nunca roda com dados reais sem
-   o comando dele.
+2. **Migração do ClickUp (Fase 13):** a ferramenta está pronta no código (D97), testada só contra
+   um ClickUp de mentira. Roda com dados reais só quando o mantenedor mandar, no servidor,
+   depois da implantação (Fase 12).
 3. Regras agendadas sem item e mover de lista por regra (D57), se fizerem falta.
 
 Cada fatia, sempre nesta ordem: migração e API com testes nas duas camadas, depois a tela e o
