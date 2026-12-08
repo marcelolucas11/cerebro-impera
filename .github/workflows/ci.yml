@@ -256,11 +256,13 @@ jobs:
           docker compose --profile forms stop forms
 
           echo "os envios veem só a própria pasta (sem a chave da instância), não publicam porta e o papel deles não lê tabela"
+          # Saved first: with pipefail, grep stopping early would fail the pipe.
           for _ in $(seq 1 30); do
-            if docker compose logs --no-color sender | grep --quiet '"msg":"sender started"'; then break; fi
+            docker compose logs --no-color sender > sender.log
+            if grep --quiet '"msg":"sender started"' sender.log; then break; fi
             sleep 2
           done
-          docker compose logs --no-color sender | grep --quiet '"msg":"sender started"'
+          grep --quiet '"msg":"sender started"' sender.log
           test "$(docker compose exec -T sender ls -A /opt/cerebro/sender-config | sort | tr '\n' ' ')" = "db-password mail-key push-key "
           test -z "$(docker compose exec -T sender ls -A /opt/cerebro/config)"
           test "$(docker compose exec -T sender id -u)" != "0"
