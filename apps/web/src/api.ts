@@ -597,6 +597,52 @@ export interface SetupInput {
   totpCode: string;
 }
 
+/** Whether a list may be taken out as a spreadsheet now, and the latest request for it (D90). */
+export interface ExportRequest {
+  id: string;
+  listId: string;
+  listName: string | null;
+  requestedBy: string;
+  requesterName: string | null;
+  requestedAt: string;
+  decision: 'approved' | 'denied' | null;
+  decidedAt: string | null;
+  usedAt: string | null;
+  /** Approved, not used, and still within its hour. */
+  usable: boolean;
+}
+export interface ExportStatus {
+  free: boolean;
+  request: ExportRequest | null;
+}
+
+/** The spreadsheet of a list, as a file. Never kept on the device. */
+async function exportSheet(listId: string): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/lists/${listId}/export`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      redirect: 'error',
+    });
+  } catch {
+    throw new ApiError(0, 'network');
+  }
+  if (!response.ok) {
+    let code = 'unknown';
+    try {
+      const data: unknown = await response.json();
+      if (isRecord(data) && isRecord(data.error) && typeof data.error.code === 'string') {
+        code = data.error.code;
+      }
+    } catch {
+      // Not JSON: the status says enough.
+    }
+    throw new ApiError(response.status, code);
+  }
+  return response.blob();
+}
+
 export const api = {
   setupStatus: () => request<SetupStatus>('GET', '/api/setup/status'),
   setupTotp: (input: { setupToken: string; email: string }) =>
@@ -829,6 +875,17 @@ export const api = {
   trashAttachment: (id: string) => request<{ ok: true }>('POST', `/api/attachments/${id}/trash`),
   restoreAttachment: (id: string) => request<Attachment>('POST', `/api/attachments/${id}/restore`),
   /** Where the content is read from. Same origin, with the session cookie; never a public link. */
+  exportStatus: (listId: string) =>
+    request<ExportStatus>('GET', `/api/lists/${listId}/export/status`),
+  requestExport: (listId: string) =>
+    request<ExportStatus>('POST', `/api/lists/${listId}/export/requests`),
+  exportSheet,
+  exportRequests: () => request<ExportRequest[]>('GET', '/api/export-requests'),
+  decideExport: (id: string, approve: boolean) =>
+    request<{ ok: true }>('POST', `/api/export-requests/${id}/decision`, { approve }),
+  exportSettings: () => request<{ needsApproval: boolean }>('GET', '/api/settings/export'),
+  setExportSettings: (needsApproval: boolean) =>
+    request<{ needsApproval: boolean }>('PUT', '/api/settings/export', { needsApproval }),
   attachmentUrl: (id: string, options: { inline?: boolean } = {}) =>
     `/api/attachments/${id}/content${options.inline === true ? '?inline=1' : ''}`,
 

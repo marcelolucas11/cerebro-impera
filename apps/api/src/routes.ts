@@ -87,6 +87,7 @@ import * as home from './modules/home.js';
 import * as checklist from './modules/checklist.js';
 import * as comments from './modules/comments.js';
 import * as notifications from './modules/notifications.js';
+import * as exportsModule from './modules/exports.js';
 import * as proof from './modules/proof.js';
 import {
   LIVE_HEARTBEAT_MS,
@@ -806,6 +807,45 @@ export function registerRoutes(app: FastifyInstance, deps: Deps): void {
   app.get('/api/alerts', (request) =>
     signedIn(request, (tx, actor) => oversight.listAlerts(tx, actor)),
   );
+
+  // ---- Taking a list out as a spreadsheet (D90) -------------------------------------
+  app.get('/api/lists/:id/export/status', (request) => {
+    const id = paramId(request);
+    return signedIn(request, (tx, actor) => exportsModule.exportStatus(tx, actor, id));
+  });
+  app.post('/api/lists/:id/export/requests', (request) => {
+    const id = paramId(request);
+    return signedIn(request, (tx, actor) => exportsModule.requestExport(tx, actor, id));
+  });
+  app.get('/api/lists/:id/export', async (request, reply) => {
+    const id = paramId(request);
+    const sheet = await signedIn(request, (tx, actor) => exportsModule.exportList(tx, actor, id));
+    if (sheet === null) throw exportsModule.needsApproval();
+    void reply
+      .header('content-type', 'text/csv; charset=utf-8')
+      .header('content-disposition', contentDisposition(false, `${sheet.name}.csv`))
+      .header('content-security-policy', "default-src 'none'; sandbox")
+      .header('cache-control', 'no-store');
+    return sheet.csv;
+  });
+  app.get('/api/export-requests', (request) =>
+    signedIn(request, (tx, actor) => exportsModule.listExportRequests(tx, actor)),
+  );
+  app.post('/api/export-requests/:id/decision', async (request) => {
+    const id = paramId(request);
+    const body = parse(z.object({ approve: z.boolean() }).strict(), request.body);
+    await signedIn(request, (tx, actor) => exportsModule.decideExport(tx, actor, id, body.approve));
+    return { ok: true };
+  });
+  app.get('/api/settings/export', (request) =>
+    signedIn(request, (tx, actor) => exportsModule.exportSettings(tx, actor)),
+  );
+  app.put('/api/settings/export', (request) => {
+    const body = parse(z.object({ needsApproval: z.boolean() }).strict(), request.body);
+    return signedIn(request, (tx, actor) =>
+      exportsModule.setExportSettings(tx, actor, body.needsApproval),
+    );
+  });
   app.post('/api/alerts/:id/acknowledge', async (request) => {
     const id = paramId(request);
     await signedIn(request, (tx, actor) => oversight.acknowledgeAlert(tx, actor, id));
