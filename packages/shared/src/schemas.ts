@@ -46,7 +46,19 @@ export const setupSchema = z.strictObject({
   totpCode: totpCodeSchema,
 });
 
-export const loginSchema = z.strictObject({ email: emailSchema, password: passwordSchema });
+/** A solved proof of work, asked at the sign-in after a few wrong passwords (D91). */
+export const proofSchema = z.strictObject({
+  salt: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+  expires: z.number().int().positive(),
+  bits: z.number().int().min(1).max(64),
+  signature: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  nonce: z.string().regex(/^[0-9]{1,15}$/),
+});
+export const loginSchema = z.strictObject({
+  email: emailSchema,
+  password: passwordSchema,
+  proof: proofSchema.optional(),
+});
 
 const base64url = z
   .string()

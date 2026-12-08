@@ -36,6 +36,7 @@ const BY_CODE: Record<string, string> = {
     'A chave de acesso não foi aceita. Tente de novo ou use o código do autenticador.',
   passkey_expired: 'Demorou demais para criar a chave. Tente de novo.',
   too_many_passkeys: 'Você já tem 10 chaves de acesso. Remova uma antes de criar outra.',
+  proof_required: 'Não deu para confirmar que é uma pessoa. Tente entrar de novo.',
   authenticator_missing:
     'Este acesso ainda não tem um aplicativo autenticador ligado. Peça a um Dono ou ADM um novo link de acesso: o autenticador é ligado logo depois de usá-lo.',
   invalid_code:

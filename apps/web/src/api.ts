@@ -13,6 +13,7 @@ import type {
   PasskeyAnswer,
   RequestOptionsJson,
 } from './passkey.js';
+import type { Proof, Puzzle } from './proof.js';
 import { currentEra, dropKept, forget, recall, remember } from './offline/store.js';
 import type { ListView } from './router.js';
 
@@ -663,8 +664,9 @@ export const api = {
   completeSetup: (input: SetupInput) =>
     request<{ recoveryCodes: string[] }>('POST', '/api/setup', input),
 
-  signIn: (input: { email: string; password: string }) =>
+  signIn: (input: { email: string; password: string; proof?: Proof }) =>
     request<{ next: 'totp' | 'enroll_totp'; passkey?: boolean }>('POST', '/api/auth/login', input),
+  signInPuzzle: () => request<Puzzle>('GET', '/api/auth/proof'),
   passkeySignInOptions: () => request<RequestOptionsJson>('POST', '/api/auth/login/passkey'),
   passkeys: () => request<PasskeyView[]>('GET', '/api/me/passkeys'),
   passkeyOptions: () => request<CreationOptionsJson>('POST', '/api/me/passkeys/options'),
