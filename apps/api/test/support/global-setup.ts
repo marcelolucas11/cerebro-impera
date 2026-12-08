@@ -11,6 +11,7 @@ export interface TestDatabase {
   appPassword: string;
   authPassword: string;
   formsPassword: string;
+  senderPassword: string;
 }
 
 declare module 'vitest' {
@@ -36,6 +37,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
   const appPassword = randomBytes(18).toString('base64url');
   const authPassword = randomBytes(18).toString('base64url');
   const formsPassword = randomBytes(18).toString('base64url');
+  const senderPassword = randomBytes(18).toString('base64url');
 
   const admin = new pg.Client({ connectionString: adminUrl });
   await admin.connect();
@@ -45,7 +47,12 @@ export default async function setup(project: TestProject): Promise<() => Promise
   url.pathname = `/${template}`;
   await migrate({
     admin: { connectionString: url.toString() },
-    rolePasswords: { app: appPassword, auth: authPassword, forms: formsPassword },
+    rolePasswords: {
+      app: appPassword,
+      auth: authPassword,
+      forms: formsPassword,
+      sender: senderPassword,
+    },
   });
 
   project.provide('testDatabase', {
@@ -54,6 +61,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
     appPassword,
     authPassword,
     formsPassword,
+    senderPassword,
   });
 
   return async () => {

@@ -1,5 +1,5 @@
-# Uma instalação do Cérebro: PostgreSQL e API (e, se ligados, antivírus, atualizador,
-# backup e formulários públicos).
+# Uma instalação do Cérebro: PostgreSQL, API e os envios (e, se ligados, antivírus,
+# atualizador, backup e formulários públicos).
 #
 # Nada neste arquivo é segredo. A chave da instância e as senhas do banco são
 # geradas no primeiro start, dentro do volume "config", e nunca saem dele. Cada serviço
@@ -9,6 +9,7 @@
 #   updater/  chave das requisições assinadas entre a API e o atualizador
 #   backup/   chave das cópias e o rclone.conf (só o serviço de cópias)
 #   forms/    senha e chave dos formulários públicos
+#   sender/   senha e as duas chaves do serviço de envios (avisos no celular, e-mail)
 #
 #   CEREBRO_PUBLIC_ORIGIN=https://cerebro.exemplo.com docker compose --file infra/compose.yaml up --detach
 #
@@ -126,6 +127,12 @@ services:
         read_only: true
         volume:
           subpath: forms
+      - type: volume
+        source: config
+        target: /opt/cerebro/config/sender
+        read_only: true
+        volume:
+          subpath: sender
     depends_on:
       postgres:
         condition: service_healthy
@@ -178,6 +185,44 @@ services:
       - edge
       - scan
       - updates
+
+  # Os envios: avisos no celular (a cada meio minuto) e o relatório semanal por e-mail. Não
+  # publica porta nenhuma. Monta só a pasta "sender" da configuração: a senha de um papel do
+  # banco que não lê tabela nenhuma, só chama as cinco rotinas desses envios, e as duas chaves
+  # que eles usam (derivadas da chave da instância, que ele não vê). É ele que sai para os
+  # serviços de push e para o servidor de e-mail, por uma rede só dele.
+  sender:
+    image: ${CEREBRO_IMAGE:-cerebro-api:local}
+    command: [sender]
+    restart: unless-stopped
+    environment:
+      CEREBRO_ENV: production
+      CEREBRO_PUBLIC_ORIGIN: ${CEREBRO_PUBLIC_ORIGIN:?defina CEREBRO_PUBLIC_ORIGIN, por exemplo https://cerebro.exemplo.com}
+      CEREBRO_SENDER_CONFIG_DIR: /opt/cerebro/sender-config
+      CEREBRO_DB_HOST: postgres
+      CEREBRO_DB_NAME: cerebro
+    volumes:
+      - type: volume
+        source: config
+        target: /opt/cerebro/sender-config
+        read_only: true
+        volume:
+          subpath: sender
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${CEREBRO_SENDER_MEMORY:-192m}
+    pids_limit: 64
+    networks:
+      - db
+      - sender-out
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
   # Opcional: antivírus dos anexos (ClamAV). Sobe com --profile antivirus e usa de 1,2 a
   # 1,5 GB de memória. Recebe arquivos só da API, pela rede "scan"; sai para baixar as
@@ -356,6 +401,8 @@ networks:
   forms-edge: {}
   # A saída das cópias para o destino, só delas.
   backup-out: {}
+  # A saída dos envios para os serviços de push e o servidor de e-mail, só deles.
+  sender-out: {}
   # Só a API e o atualizador; sem rota para fora.
   updates:
     internal: true

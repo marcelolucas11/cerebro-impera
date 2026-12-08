@@ -1528,8 +1528,8 @@ registro depois.
 - Quem edita uma lista sensível (com o código confirmado) pode mover os itens dela para outra:
   já podia ler e copiar o conteúdo.
 - As rotinas do banco (sem identidade) rodam pela mesma conexão da API: uma API tomada as chamaria
-  fora de uma requisição. Separar um papel só para elas fica para depois (**Rever com o
-  mantenedor**).
+  fora de uma requisição. As que leem o que é de várias pessoas passaram para um serviço e um papel
+  só delas (D96); as outras ficam, pelo motivo dado lá.
 
 ## D87 — A API não escreve na própria pasta da configuração
 
@@ -1676,12 +1676,36 @@ novo sem necessidade.
 **Por quê.** O plano pede o relatório periódico para os Donos, com a opção de mandar ao gerente
 (era a pergunta do D60). Relatório mensal fica para quando fizer falta.
 
+## D96 — Os envios num serviço só deles
+
+**Decisão.** Os avisos no celular (D93) e o relatório semanal por e-mail (D95) saem de um serviço
+à parte, `sender`, que sobe sempre junto com a API e não publica porta nenhuma. Ele entra no banco
+com um papel próprio, `cerebro_sender`, que não lê nem escreve tabela nenhuma e só pode chamar as
+cinco funções desses envios: pegar os avisos que esperam um celular e dizer o que o serviço de push
+respondeu, pegar o relatório a mandar (com a senha cifrada do servidor de e-mail), ler os números
+dele e devolvê-lo à fila se o envio falhar. O papel da API deixou de poder chamá-las.
+
+A senha desse papel fica numa pasta da configuração que só ele monta, `sender/`, junto com as duas
+chaves que ele usa: a das chaves VAPID e a da senha do servidor de e-mail, ambas derivadas da chave
+da instância na hora de criar os segredos. Ele não vê a chave da instância, que também abre as
+sementes do segundo fator e os campos secretos. É o único serviço que sai para os serviços de push
+e para o servidor de e-mail, por uma rede só dele.
+
+As outras rotinas sem identidade ficam com a API: os lembretes de prazo, as regras de data, a
+lixeira, o relatório em si e o histórico das regras devolvem só contagens e fazem o que o horário
+delas faria de qualquer jeito; as de anexos (verificação e descarte) mexem em arquivos que a API já
+guarda e abre. Passá-las para o papel novo mudaria o comportamento dos gatilhos que conferem o
+papel `cerebro_app`, sem ganho.
+
+**Por quê.** Pendência do D86: uma API tomada conseguia chamar as rotinas sem identidade. Das que
+existem, só estas leem o que é de várias pessoas (os avisos de todo mundo, os números da semana, a
+senha do servidor de e-mail). Separadas, uma API tomada não lê por elas o que nenhuma sessão nela
+vê. Sem dependência nova.
+
 ## Adiado, com motivo
 
 | Item                                                  | Situação                                                                                                     |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Passkeys / WebAuthn                                   | Opcional no plano; entra junto com a interface (precisa do navegador).                                       |
-| CAPTCHA após falhas                                   | O bloqueio progressivo por conta e por endereço já existe; o CAPTCHA entra com a interface.                  |
 | Restrição de login por país                           | Opcional; depende de base de geolocalização, a decidir na fase de implantação.                               |
 | Alertas de segurança por e-mail e push                | Os alertas já existem e são listados para os Donos; os avisos de trabalho já vão por push (D93).             |
 | Checagem de senha vazada                              | Opcional; a política atual recusa senhas curtas, comuns ou com dados da pessoa.                              |

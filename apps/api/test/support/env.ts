@@ -17,6 +17,7 @@ import { work, zeroBits, type Puzzle } from '../../src/modules/proof.js';
 import type { Scanner } from '../../src/files/scanner.js';
 import type { Updater } from '../../src/updates/client.js';
 import { FileStore } from '../../src/files/store.js';
+import { SENDER_KEYS } from '../../src/secrets.js';
 
 export const ORIGIN = 'https://cerebro.exemplo.test';
 export const FORMS_ORIGIN = 'https://formularios.exemplo.test';
@@ -26,6 +27,8 @@ export interface TestEnv {
   app: FastifyInstance;
   /** Superuser pool on this test's database, for arranging and inspecting state. */
   admin: pg.Pool;
+  /** What the sender service has (D96): its own role, and only its two keys. */
+  sender: { pool: pg.Pool; vault: Vault };
   dbConfig: { host: string; port: number; database: string };
   clock: { now: number; advance: (ms?: number) => void };
   setupToken: () => string;
@@ -126,17 +129,34 @@ export async function createTestEnv(
   };
   const app = await buildApp(deps);
   await ensureSetupToken(deps);
+  const sender = {
+    pool: new pg.Pool({
+      host,
+      port,
+      database,
+      user: 'cerebro_sender',
+      password: shared.senderPassword,
+      max: 2,
+    }),
+    vault: new Vault({
+      only: Object.fromEntries(
+        Object.values(SENDER_KEYS).map((purpose) => [purpose, deps.vault.keyFor(purpose)]),
+      ),
+    }),
+  };
 
   return {
     deps,
     app,
     admin,
+    sender,
     dbConfig: { host, port, database },
     clock,
     setupToken: () => readFileSync(config.setupTokenFile, 'utf8').trim(),
     async close() {
       await app.close();
       await closePools(pools);
+      await sender.pool.end();
       await admin.end();
       rmSync(configDir, { recursive: true, force: true });
     },

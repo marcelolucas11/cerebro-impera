@@ -23,6 +23,7 @@ import {
   readAdminPassword,
   readFormsSecrets,
   readSecrets,
+  readSenderSecrets,
 } from '../src/secrets.js';
 
 const scratch = mkdtempSync(join(tmpdir(), 'cerebro-crypto-'));
@@ -93,6 +94,19 @@ describe('the vault', () => {
   it('only accepts a full-size instance key', () => {
     expect(() => new Vault(randomBytes(16))).toThrow();
   });
+
+  it('can hold only some purposes, and then nothing else', () => {
+    const partial = new Vault({ only: { totp: vault.keyFor('totp') } });
+    const sealed = vault.seal('totp', 'totp:user-1', secret);
+    expect(partial.open('totp', 'totp:user-1', sealed).equals(secret)).toBe(true);
+    expect(() => partial.seal('secret-field', 'x', secret)).toThrow('no key for secret-field');
+    expect(() => partial.mac('recovery-code', 'user-1', 'abc')).toThrow('no key for mac/');
+    expect(() => new Vault({ only: { totp: randomBytes(16) } })).toThrow('32 bytes');
+    // A key handed out is a copy: changing it changes nothing in the vault.
+    const handed = vault.keyFor('totp');
+    handed.fill(0);
+    expect(vault.open('totp', 'totp:user-1', sealed).equals(secret)).toBe(true);
+  });
 });
 
 describe('tokens', () => {
@@ -159,10 +173,13 @@ describe('instance secrets', () => {
       'backup/backup-password',
       'forms/db-password',
       'forms/form-key',
+      'sender/db-password',
+      'sender/push-key',
+      'sender/mail-key',
     ]) {
       expect(statSync(join(dir, file)).mode & 0o777, file).toBe(0o600);
     }
-    for (const folder of ['.', 'api', 'db', 'updater', 'backup', 'forms']) {
+    for (const folder of ['.', 'api', 'db', 'updater', 'backup', 'forms', 'sender']) {
       expect(statSync(join(dir, folder)).mode & 0o077, folder).toBe(0);
     }
 
@@ -182,6 +199,11 @@ describe('instance secrets', () => {
     expect(readdirSync(join(dir, 'updater'))).toEqual(['updater-key']);
     expect(readdirSync(join(dir, 'backup'))).toEqual(['backup-password']);
     expect(readdirSync(join(dir, 'forms')).sort()).toEqual(['db-password', 'form-key']);
+    expect(readdirSync(join(dir, 'sender')).sort()).toEqual([
+      'db-password',
+      'mail-key',
+      'push-key',
+    ]);
     // An API file that still carries it is refused.
     const parsed = JSON.parse(api) as { db: Record<string, string> };
     parsed.db.adminPassword = 'x'.repeat(43);
@@ -231,7 +253,15 @@ describe('instance secrets', () => {
     expect(readFileSync(join(dir, 'backup/rclone.conf'), 'utf8')).toBe('[drive]');
     expect(readFileSync(join(dir, 'setup/setup-token'), 'utf8')).toBe('token');
     // Nothing is left at the top for a service that mounts the whole volume.
-    expect(readdirSync(dir).sort()).toEqual(['api', 'backup', 'db', 'forms', 'setup', 'updater']);
+    expect(readdirSync(dir).sort()).toEqual([
+      'api',
+      'backup',
+      'db',
+      'forms',
+      'sender',
+      'setup',
+      'updater',
+    ]);
     expect(initSecrets(dir)).toEqual({ created: false, moved: [] });
   });
 
@@ -252,6 +282,45 @@ describe('instance secrets', () => {
     expect(() => readFormsSecrets(join(dir, 'forms'))).toThrow('more than the forms secrets');
   });
 
+  it('give the sender only its folder: two keys derived from the instance key, never the key', () => {
+    const dir = join(scratch, 'sender-only');
+    initSecrets(dir);
+    const master = Buffer.from(readSecrets(dir).masterKey, 'base64');
+    const full = new Vault(master);
+    const sender = readSenderSecrets(join(dir, 'sender'));
+    expect(sender.dbPassword).not.toBe(readSecrets(dir).db.appPassword);
+    // What the API seals for the mail server, the sender opens; and the notices' key is the same.
+    const sealed = full.seal('mail-password', 'smtp', Buffer.from('senha do servidor'));
+    expect(sender.vault.open('mail-password', 'smtp', sealed).toString()).toBe('senha do servidor');
+    expect(sender.vault.mac('push', 'x', 'y').equals(full.mac('push', 'x', 'y'))).toBe(true);
+    // Nothing else opens with it: not the second-factor seeds, not the secret fields.
+    expect(() => sender.vault.open('totp', 'x', full.seal('totp', 'x', Buffer.from('a')))).toThrow(
+      'no key for totp',
+    );
+    const files = readdirSync(join(dir, 'sender')).map((file) =>
+      readFileSync(join(dir, 'sender', file), 'utf8'),
+    );
+    expect(files.join('\n')).not.toContain(master.toString('base64'));
+    // Kept as they are on the next start, and made again if one goes missing.
+    const pushKey = readFileSync(join(dir, 'sender/push-key'), 'utf8');
+    rmSync(join(dir, 'sender/mail-key'));
+    initSecrets(dir);
+    expect(readFileSync(join(dir, 'sender/push-key'), 'utf8')).toBe(pushKey);
+    expect(readSenderSecrets(join(dir, 'sender')).vault.keyFor('mail-password')).toEqual(
+      full.keyFor('mail-password'),
+    );
+    // The whole configuration where its folder should be; a file too many; a key cut short.
+    expect(() => readSenderSecrets(dir)).toThrow('run "init-secrets" first');
+    writeFileSync(join(dir, 'sender/extra'), 'x');
+    expect(() => readSenderSecrets(join(dir, 'sender'))).toThrow("more than the sender's secrets");
+    rmSync(join(dir, 'sender/extra'));
+    writeFileSync(join(dir, 'sender/push-key'), Buffer.alloc(16).toString('base64'));
+    expect(() => readSenderSecrets(join(dir, 'sender'))).toThrow('malformed');
+    writeFileSync(join(dir, 'sender/push-key'), pushKey);
+    writeFileSync(join(dir, 'sender/db-password'), 'curta');
+    expect(() => readSenderSecrets(join(dir, 'sender'))).toThrow('malformed');
+  });
+
   it('keep the installation token in a folder of its own, the only one the API writes', () => {
     const dir = join(scratch, 'token-folder');
     initSecrets(dir);
@@ -269,7 +338,7 @@ describe('instance secrets', () => {
     // The whole volume mounted, as compose files before the folders did.
     expect(() => {
       assertOwnConfiguration(dir);
-    }).toThrow(/more than the API's own configuration \(backup, db, forms\)/);
+    }).toThrow(/more than the API's own configuration \(backup, db, forms, sender\)/);
     // What the API is given now: its folder and the updater's.
     const own = join(scratch, 'api-own');
     mkdirSync(own);

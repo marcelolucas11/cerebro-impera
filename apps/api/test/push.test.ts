@@ -79,8 +79,8 @@ class Phone {
 let sent: PushRequest[] = [];
 let answer = 201;
 const send = () =>
-  sendPushes(env.deps.pools.app, {
-    vault: env.deps.vault,
+  sendPushes(env.sender.pool, {
+    vault: env.sender.vault,
     origin: 'https://cerebro.exemplo.test',
     now: Date.now(),
     transport: (request) => {
@@ -171,10 +171,10 @@ describe('turning notices on', () => {
         ],
       );
       expect(forged.ok).toBe(false);
-      // Only the routine takes what goes out.
+      // Only the sender takes what goes out (D96): the API's role cannot even call it.
       expect(await attempt(app, 'SELECT * FROM app.take_pushes(10)')).toMatchObject({
         ok: false,
-        code: 'CB001',
+        code: '42501',
       });
     } finally {
       await app.query('ROLLBACK');

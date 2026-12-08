@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { Vault } from './crypto/vault.js';
 
 /**
  * Instance secrets. They are generated on the server the first time it boots
@@ -22,6 +23,7 @@ import { join } from 'node:path';
  *   updater/  the key the API and the updater sign their requests with
  *   backup/   the key of the copies, and where they go (rclone.conf, put by the maintainer)
  *   forms/    the forms service's own password and the key of its stamp
+ *   sender/   the sender's own password and the two keys it uses (phone notices, e-mail)
  *
  * So the API that faces the internet never holds the administrator's password,
  * and the copies' key never sits next to what it protects in the same service.
@@ -31,6 +33,14 @@ export const DB_DIR = 'db';
 export const UPDATER_DIR = 'updater';
 export const BACKUP_DIR = 'backup';
 export const FORMS_DIR = 'forms';
+export const SENDER_DIR = 'sender';
+/**
+ * What the sender holds of the instance key: only the keys of its two
+ * purposes, derived from it (D96). Never the key itself, which also opens the
+ * second-factor seeds and the secret fields.
+ */
+export const SENDER_KEYS = { 'push-key': 'mac/push', 'mail-key': 'mail-password' } as const;
+const SENDER_FILES = ['db-password', ...Object.keys(SENDER_KEYS)];
 /** The one-time token that claims a new installation: the only thing the API writes here. */
 export const SETUP_DIR = 'setup';
 
@@ -123,7 +133,15 @@ function moveOldLayout(configDir: string): string[] {
 /** Creates the secrets on first boot; never overwrites existing ones. */
 export function initSecrets(configDir: string): { created: boolean; moved: string[] } {
   mkdirSync(configDir, { recursive: true, mode: 0o700 });
-  for (const folder of [API_DIR, DB_DIR, UPDATER_DIR, BACKUP_DIR, FORMS_DIR, SETUP_DIR]) {
+  for (const folder of [
+    API_DIR,
+    DB_DIR,
+    UPDATER_DIR,
+    BACKUP_DIR,
+    FORMS_DIR,
+    SENDER_DIR,
+    SETUP_DIR,
+  ]) {
     mkdirSync(join(configDir, folder), { recursive: true, mode: 0o700 });
   }
   const moved = moveOldLayout(configDir);
@@ -153,6 +171,12 @@ export function initSecrets(configDir: string): { created: boolean; moved: strin
     throw new Error(
       `only one of ${SECRETS_FILE} and ${ADMIN_PASSWORD_FILE} exists; restore the other from a copy`,
     );
+  }
+  // The sender's folder, also for installations from before it (D96).
+  ensureSecretFile(configDir, join(SENDER_DIR, 'db-password'), randomPassword());
+  const vault = new Vault(Buffer.from(readSecrets(configDir).masterKey, 'base64'));
+  for (const [file, purpose] of Object.entries(SENDER_KEYS)) {
+    ensureSecretFile(configDir, join(SENDER_DIR, file), vault.keyFor(purpose).toString('base64'));
   }
   return { created: madeSecrets, moved };
 }
@@ -250,4 +274,38 @@ export function readFormsSecrets(formsDir: string): FormsSecrets {
     throw new Error('the forms secrets are malformed');
   }
   return { dbPassword, formKey };
+}
+
+export interface SenderSecrets {
+  dbPassword: string;
+  /** Holds only the sender's two keys. */
+  vault: Vault;
+}
+
+/**
+ * Reads the sender's own secrets from its folder. Like the forms service, it
+ * refuses to start if the folder holds anything else.
+ */
+export function readSenderSecrets(senderDir: string): SenderSecrets {
+  let entries: string[];
+  let dbPassword: string;
+  const keys: Record<string, Buffer> = {};
+  try {
+    entries = readdirSync(senderDir);
+    dbPassword = readFileSync(join(senderDir, 'db-password'), 'utf8').trim();
+    for (const [file, purpose] of Object.entries(SENDER_KEYS)) {
+      keys[purpose] = Buffer.from(readFileSync(join(senderDir, file), 'utf8').trim(), 'base64');
+    }
+  } catch {
+    throw new Error(`the sender's secrets are not in ${senderDir}; run "init-secrets" first`);
+  }
+  if (entries.some((entry) => !SENDER_FILES.includes(entry))) {
+    throw new Error(
+      `${senderDir} holds more than the sender's secrets; mount only the "sender" folder of the configuration`,
+    );
+  }
+  if (dbPassword.length < 20 || Object.values(keys).some((key) => key.length !== 32)) {
+    throw new Error("the sender's secrets are malformed");
+  }
+  return { dbPassword, vault: new Vault({ only: keys }) };
 }

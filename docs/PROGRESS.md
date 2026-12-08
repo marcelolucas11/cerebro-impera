@@ -5,7 +5,7 @@
 
 ## Onde estamos
 
-**Fase 11 — Blindagem, pronta no código.** Três revisores que não escreveram o código leram o banco, a API com os serviços, e a página com a instalação. Nada crítico ou alto. Já corrigido: concessão que ampliava o próprio acesso, o que o bloqueio da entrada revelava, limites por endereço atrás de proxy, tudo o que o banco agora segura sozinho mesmo que um serviço seja tomado (D72), e a configuração com uma pasta por serviço, para a API não ter a senha de administrador do banco, com o atualizador numa rede só dele (D73), e o aparelho que acompanha o acesso: lista que a pessoa não vê mais sai dele, e um computador compartilhado pode não guardar nada (D74). Na entrada: o autenticador só é ligado logo depois do convite, uma aba aberta não segura mais a sessão, e os envios de anexos reservam o espaço que ainda vão ocupar (D75). No atualizador: a assinatura de uma versão só vale se vier do commit da tag no ramo principal, e a imagem das cópias passa a sair assinada em cada release (D76). Por fim, os itens baixos: antivírus com o mínimo de permissões e rede própria, segredo copiado que some da área de transferência, e-mail de um endereço só e Trusted Types na página (D77). No fechamento, os informativos: duas consultas que respondiam sobre qualquer coisa (D78), arquivo grande demais para o antivírus que ficava esperando para sempre (D79), senha dos papéis do banco que passava em texto num comando (D80) e as imagens de fora fixadas pelo hash (D81). As proteções do repositório no GitHub foram ligadas pelo mantenedor (D82). Uma segunda revisão independente, só do que a fase mudou, achou o que segue, já corrigido: na página, o que fica no aparelho e nas outras abas (D83); no banco, tirar uma regra que abre acesso, alertas, convites, autenticador e envios (D84); no servidor, a lista de imagens da release assinada, a API que recusa mais configuração do que a dela, endereços IPv6 por bloco e redes separadas (D85); e o registro, que passa a aceitar cada entrada só de quem pode dizê-la (D86). Por fim, a API deixou de escrever na própria pasta da configuração: o token de instalação ganhou uma pasta só dele (D87). A Fase 10 (white label: marca, formulários públicos e `docs/INSTALL.md`) está pronta no código. A Fase 9 (backup e restauração) está pronta no código. A Fase 8 (atualizador pelo GitHub) também está pronta no código. A Fase 7 (PWA e offline) está pronta no código, menos o push. A Fase 1 (fundação e segurança) está pronta, com o percurso em
+**Fase 11 — Blindagem, pronta no código.** Três revisores que não escreveram o código leram o banco, a API com os serviços, e a página com a instalação. Nada crítico ou alto. Já corrigido: concessão que ampliava o próprio acesso, o que o bloqueio da entrada revelava, limites por endereço atrás de proxy, tudo o que o banco agora segura sozinho mesmo que um serviço seja tomado (D72), e a configuração com uma pasta por serviço, para a API não ter a senha de administrador do banco, com o atualizador numa rede só dele (D73), e o aparelho que acompanha o acesso: lista que a pessoa não vê mais sai dele, e um computador compartilhado pode não guardar nada (D74). Na entrada: o autenticador só é ligado logo depois do convite, uma aba aberta não segura mais a sessão, e os envios de anexos reservam o espaço que ainda vão ocupar (D75). No atualizador: a assinatura de uma versão só vale se vier do commit da tag no ramo principal, e a imagem das cópias passa a sair assinada em cada release (D76). Por fim, os itens baixos: antivírus com o mínimo de permissões e rede própria, segredo copiado que some da área de transferência, e-mail de um endereço só e Trusted Types na página (D77). No fechamento, os informativos: duas consultas que respondiam sobre qualquer coisa (D78), arquivo grande demais para o antivírus que ficava esperando para sempre (D79), senha dos papéis do banco que passava em texto num comando (D80) e as imagens de fora fixadas pelo hash (D81). As proteções do repositório no GitHub foram ligadas pelo mantenedor (D82). Uma segunda revisão independente, só do que a fase mudou, achou o que segue, já corrigido: na página, o que fica no aparelho e nas outras abas (D83); no banco, tirar uma regra que abre acesso, alertas, convites, autenticador e envios (D84); no servidor, a lista de imagens da release assinada, a API que recusa mais configuração do que a dela, endereços IPv6 por bloco e redes separadas (D85); e o registro, que passa a aceitar cada entrada só de quem pode dizê-la (D86). Por fim, a API deixou de escrever na própria pasta da configuração: o token de instalação ganhou uma pasta só dele (D87). Depois de comparar o plano fase a fase (05/12), entrou o que faltava: computador compartilhado que não guarda nada (D88), anexo que o antivírus não consegue ler fica bloqueado (D79), marca d'água nas listas sensíveis e nos segredos revelados (D89), exportar lista com o código e a aprovação de um Dono (D90), prova de trabalho depois de falhas na entrada (D91), chaves de acesso (D92), avisos no celular (D93), teste de carga em todo pull request (D94), relatório semanal por e-mail (D95) e os envios num serviço e num papel do banco só deles (D96). A Fase 10 (white label: marca, formulários públicos e `docs/INSTALL.md`) está pronta no código. A Fase 9 (backup e restauração) está pronta no código. A Fase 8 (atualizador pelo GitHub) também está pronta no código. A Fase 7 (PWA e offline) está pronta no código, com o push (D93). A Fase 1 (fundação e segurança) está pronta, com o percurso em
 navegador real rodando no CI. A Fase 2 (estrutura) está completa no código: etapas, campos
 personalizados (inclusive pessoas, secreto e arquivos), histórico, lixeira, mover entre listas,
 modelos de etapas, delegação, "Minha conta" e anexos; falta o mantenedor revisar e decidir o
@@ -17,11 +17,11 @@ acesso de quem salvou e registro), também por campo alterado e item recebido, p
 pondo prazo e criando subtarefas, quando o prazo chega (pela rotina de hora em hora), e as etapas
 que só recebem itens de um papel para cima. A Fase 5 está completa no código; regras agendadas
 sem item e mover de lista por regra ficaram para depois (D57). A Fase 6 está completa no código:
-o painel de cada lista, a tela inicial de cada pessoa e o relatório semanal (o envio por e-mail
-espera a decisão do mantenedor sobre o servidor de e-mail). Na Fase 7, o aplicativo já é
+o painel de cada lista, a tela inicial de cada pessoa e o relatório semanal, também por e-mail
+(D95). Na Fase 7, o aplicativo já é
 instalável, abre sem conexão, mostra (cifrado no aparelho) o que a pessoa já abriu e apaga isso
 quando a sessão acaba ou o aparelho é revogado, e aceita mudanças offline conferidas pelo
-servidor, com conflito por campo; o push espera a decisão D51 (ver `docs/design/pwa.md`).
+servidor, com conflito por campo; e manda avisos no celular, os que cada pessoa escolher (D93).
 
 | Fase                                                              | Situação                             |
 | ----------------------------------------------------------------- | ------------------------------------ |
@@ -32,11 +32,11 @@ servidor, com conflito por campo; o push espera a decisão D51 (ver `docs/design
 | 4. Tarefas e colaboração                                          | pronta no código                     |
 | 5. Automações                                                     | pronta no código                     |
 | 6. Painéis e relatórios                                           | pronta no código                     |
-| **7. PWA e offline**                                              | pronta no código, menos o push (D51) |
+| 7. PWA e offline                                                  | pronta no código                     |
 | 8. Atualizador assinado                                           | pronto no código; falta a 1ª release |
 | 9. Backup e restauração                                           | pronto no código; Drive no servidor  |
 | 10. White label, assistente visual e formulários                  | pronto no código; nomes no servidor  |
-| **11. Blindagem (revisão independente)**                          | pronta no código (D72 a D94)         |
+| **11. Blindagem (revisão independente)**                          | pronta no código (D72 a D96)         |
 | 12. Implantação                                                   | só com autorização do mantenedor     |
 | 13. Migração de dados                                             | só com autorização do mantenedor     |
 
@@ -420,20 +420,13 @@ pnpm check
 
 ## Próximo passo exato
 
-1. **Primeira release de verdade:** a segunda leitura independente do que a Fase 11 mudou já foi
-   feita (D83 a D87); falta o mantenedor publicar a primeira release, para provar o caminho do
-   atualizador de ponta a ponta (o fluxo assina e o aplicativo atualiza por ele).
-2. **O que o plano pede e ainda não está no código** (levantado em 05/12, comparando o plano fase
-   a fase), esperando o mantenedor dizer se começa:
-   - passkeys na entrada, como segundo fator opcional ao lado do autenticador (Fase 1);
-   - exportar itens de uma lista como ação crítica, com o código do autenticador recente e, quando
-     a instalação pedir, a aprovação de um Dono (hoje as ações críticas pedem só o código);
-   - marca d'água com nome, data e endereço nas telas de listas sensíveis e de segredos revelados
-     (no lugar de bloquear captura de tela, que o navegador não permite);
-   - CAPTCHA depois de falhas seguidas na entrada (o bloqueio progressivo já existe).
-3. Push no celular, quando o mantenedor decidir quais avisos (D51).
-4. Relatório por e-mail, quando o mantenedor decidir o servidor de e-mail (D60).
-5. Regras agendadas sem item e mover de lista por regra (D57), se fizerem falta.
+1. **Primeira release de verdade:** falta o mantenedor aprovar a publicação no ambiente
+   `release`, para provar o caminho do atualizador de ponta a ponta (o fluxo assina e o
+   aplicativo atualiza por ele).
+2. **Ferramenta de migração do ClickUp (Fase 13):** roda no servidor, com a chave de API que o
+   mantenedor colocar lá; testada só contra um ClickUp de mentira. Nunca roda com dados reais sem
+   o comando dele.
+3. Regras agendadas sem item e mover de lista por regra (D57), se fizerem falta.
 
 Cada fatia, sempre nesta ordem: migração e API com testes nas duas camadas, depois a tela e o
 passo no percurso em navegador.

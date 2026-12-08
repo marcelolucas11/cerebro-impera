@@ -14,23 +14,45 @@ const TAG_BYTES = 16;
  *   stored: a ciphertext copied onto another row fails to decrypt.
  */
 export class Vault {
-  readonly #masterKey: Buffer;
+  readonly #masterKey: Buffer | null;
   readonly #keys = new Map<string, Buffer>();
 
-  constructor(masterKey: Buffer) {
-    if (masterKey.length !== 32) throw new Error('the instance key must be 32 bytes');
-    this.#masterKey = masterKey;
+  /**
+   * With the instance key, every purpose's key. With `{ only }`, just the keys
+   * given (each already derived, by `keyFor`), for a service that needs no
+   * more: asking it for any other purpose throws.
+   */
+  constructor(source: Buffer | { only: Record<string, Buffer> }) {
+    if (Buffer.isBuffer(source)) {
+      if (source.length !== 32) throw new Error('the instance key must be 32 bytes');
+      this.#masterKey = source;
+      return;
+    }
+    this.#masterKey = null;
+    for (const [purpose, key] of Object.entries(source.only)) {
+      if (key.length !== 32) throw new Error(`the key for ${purpose} must be 32 bytes`);
+      this.#keys.set(purpose, Buffer.from(key));
+    }
   }
 
   #key(purpose: string): Buffer {
     let key = this.#keys.get(purpose);
     if (!key) {
+      if (this.#masterKey === null) throw new Error(`this vault has no key for ${purpose}`);
       key = Buffer.from(
         hkdfSync('sha256', this.#masterKey, Buffer.alloc(0), `cerebro/v1/${purpose}`, 32),
       );
       this.#keys.set(purpose, key);
     }
     return key;
+  }
+
+  /**
+   * The key of one purpose (a copy), to hand to a service that needs only it.
+   * Keys of `mac` use the purpose `mac/<name>`.
+   */
+  keyFor(purpose: string): Buffer {
+    return Buffer.from(this.#key(purpose));
   }
 
   seal(purpose: string, context: string, plaintext: Buffer): Buffer {

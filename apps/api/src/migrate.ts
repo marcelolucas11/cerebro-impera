@@ -10,8 +10,8 @@ const LOCK_KEY = 727_274;
 export interface MigrateOptions {
   /** Connection as the database owner. Used only here, never by the API. */
   admin: pg.ClientConfig;
-  /** When given, the two service roles are (re)assigned these login passwords. */
-  rolePasswords?: { app: string; auth: string; forms?: string };
+  /** When given, the service roles are (re)assigned these login passwords. */
+  rolePasswords?: { app: string; auth: string; forms?: string; sender?: string };
   log?: (message: string) => void;
 }
 
@@ -76,6 +76,9 @@ export async function migrate(options: MigrateOptions): Promise<{ applied: strin
       if (options.rolePasswords.forms !== undefined) {
         await setRolePassword(client, 'cerebro_forms', options.rolePasswords.forms);
       }
+      if (options.rolePasswords.sender !== undefined) {
+        await setRolePassword(client, 'cerebro_sender', options.rolePasswords.sender);
+      }
     }
     return { applied };
   } finally {
@@ -83,11 +86,11 @@ export async function migrate(options: MigrateOptions): Promise<{ applied: strin
   }
 }
 
-/** Nobody but the three service roles may even connect to this database. */
+/** Nobody but the service roles may even connect to this database. */
 export async function hardenDatabase(client: pg.Client): Promise<void> {
   const { rows } = await client.query<{ revoke: string; grant: string }>(
     `SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', current_database()) AS revoke,
-            format('GRANT CONNECT ON DATABASE %I TO cerebro_app, cerebro_auth, cerebro_forms', current_database()) AS grant`,
+            format('GRANT CONNECT ON DATABASE %I TO cerebro_app, cerebro_auth, cerebro_forms, cerebro_sender', current_database()) AS grant`,
   );
   const statements = rows[0];
   if (!statements) throw new Error('could not build hardening statements');
