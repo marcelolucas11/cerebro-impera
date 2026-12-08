@@ -537,9 +537,9 @@ describe('a space brought over', () => {
     expect(thread.body.some((comment) => comment.body.startsWith('↳ Resposta de Ana Souza'))).toBe(
       true,
     );
-    expect(thread.body.some((comment) => comment.body.includes('https://drive.google.com/x'))).toBe(
-      true,
-    );
+    expect(
+      thread.body.some((comment) => comment.body.split('\n')[1] === 'https://drive.google.com/x'),
+    ).toBe(true);
 
     // The file, whole, behind the same checks as any upload.
     const content = await env.app.inject({
