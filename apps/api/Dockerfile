@@ -3,7 +3,7 @@
 # Imagem da API. O contexto de build é a raiz do repositório:
 #   docker build --file apps/api/Dockerfile --tag cerebro-api:local .
 
-FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS build
 ENV CI=true
 WORKDIR /repo
 # pnpm na versão exata fixada em package.json ("packageManager").
@@ -26,7 +26,7 @@ RUN pnpm -r build \
  && pnpm --filter @cerebro/api deploy --prod --legacy /out \
  && cp -r apps/web/dist /out/web
 
-FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS runtime
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS runtime
 # A versão vem da release que construiu a imagem; fora de uma release fica vazia ("dev").
 ARG CEREBRO_VERSION=
 ENV CEREBRO_VERSION=${CEREBRO_VERSION}
